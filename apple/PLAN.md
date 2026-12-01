@@ -68,7 +68,9 @@ Reference: Cedar (cedartv.github.io/cedar-tv-updates), native Liquid Glass.
 - Title page: full-bleed artwork, centered title/facts/synopsis, a white Resume capsule with round
   glass Random / Favorite / Watchlist buttons (capsules with labels on Mac), a Season menu and an
   episode rail on every device. A ⋯ menu holds Share, IMDb and Trailer.
-- Tabs: floating glass tab bar on iPhone (Home, Library, Search), toolbar tabs on the Mac.
+- Tabs, as in the Flutter app: Home, Discover, Downloads, Search (floating glass tab bar on iPhone,
+  sidebar on iPad, toolbar tabs on the Mac). Reels opens from Home's toolbar. There is no Library tab:
+  Continue Watching, watchlist, favourites and Trakt lists are Home rows and Discover sources.
   Settings sits behind a glass gear button (the Settings window on the Mac).
 - Search opens on trending rows and a ranked "What Should I Watch" list before you type.
 - System chrome only: adaptable `TabView` (floating glass tab bar on iPhone, sidebar on iPad/Mac),
@@ -102,10 +104,10 @@ Reference: Cedar (cedartv.github.io/cedar-tv-updates), native Liquid Glass.
 Status: ✅ in the native app · 🟡 partial · ⬜ not started. Android TV / tvOS-only parts are out of scope for iOS/macOS.
 
 **Discovery**
-- ✅ Home hero + rows, See All · 🟡 row styles (poster/wide/Top 10) · ⬜ branches editor (choose content + style, reorder, hide rows), Home page settings
-- ⬜ Collections (imported folder groups as Home rows) · ⬜ Discover page (metadata explore, filters, genres, layouts) · ⬜ Calendar (Trakt/airing)
+- ✅ Home rows on the Flutter model (Continue Watching per type, Top 10 Today, My Watchlist, Favorites, Trakt rows, addon catalogs with their addon tag, TMDB lists), sideways paging, landscape/poster cards, Edit Home (toggle + reorder) · ⬜ Simkl/MDBList rows, collections, Spotlight trailer hero
+- ⬜ Collections (imported folder groups as Home rows) · ✅ Discover tab (source picker: TMDB, Continue Watching, watchlist, favorites, Trakt, every addon catalog; filters Type/Genre/Sort/Language/Runtime; endless grid) · ✅ See All = the same filtered grid · ⬜ Calendar (Trakt/airing)
 - ✅ Search (TMDB + addon catalogs, trending, ranked picks) · ✅ Torrents scope (name search across providers; play, download, copy magnet) · ⬜ indexer managers (Prowlarr/Jackett)
-- ✅ Title page (logo, age rating, About table: director/creators, writers, stars, studio/network, release, language, votes, budget; episode synopsis, air dates, watched marks) · ⬜ cast/person pages, OMDb/IMDb ratings, parents guide, inline trailer, offline copy of title pages
+- ✅ Title page (logo, age rating, About table: director/creators, writers, stars, studio/network, release, language, votes, budget; episode synopsis, air dates, watched marks) · ✅ cast/crew → person pages (bio + filterable credits), genre and studio/network chips → Discover pages, franchise collection row · OMDb/IMDb ratings, parents guide, inline trailer, offline copy of title pages
 - 🟡 Reels (TMDB clips via Cobalt) · ⬜ direct YouTube extraction fallback, HD adaptive
 
 **Sources & playback**
@@ -122,7 +124,7 @@ Status: ✅ in the native app · 🟡 partial · ⬜ not started. Android TV / t
 - ⬜ `debrify://episode` / `nextup://` deep links (Up Next for Trakt)
 
 **Downloads**
-- ✅ Background downloads, offline library · ✅ Settings → Downloads: choose a source or take the best one, for shows this episode / next N / whole season, quality cap for automatic picks, cellular, storage used and free · ⬜ codec/language download filters, posters with radial progress, offline artwork cache
+- ✅ Downloads tab: poster grid with Type/Status filters, card menus, Download Manager list · ✅ Background downloads, offline library · ✅ Settings → Downloads: choose a source or take the best one, for shows this episode / next N / whole season, quality cap for automatic picks, cellular, storage used and free · ⬜ codec/language download filters, posters with radial progress, offline artwork cache
 
 **Live & other sources**
 - ⬜ IPTV: M3U, Xtream Codes, XMLTV EPG, guide grid, categories/order/hidden, recordings, Stremio-as-IPTV

@@ -1,67 +1,134 @@
 import SwiftUI
 import NextupKit
 
-/// Everything saved to this device. Opens and plays fully offline.
+/// The Downloads tab: everything saved to this device as a poster grid with Type and Status
+/// filters, like the Flutter app. Shows group their episodes; the full queue is one tap away in
+/// the Download Manager.
 struct DownloadsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.play) private var play
+    @AppStorage("nextup.downloads.type") private var kindFilter: KindFilter = .all
+    @AppStorage("nextup.downloads.status") private var status: DownloadStatusFilter = .all
 
-    var body: some View {
-        let downloads = model.downloads
-        List {
-            if !downloads.active.isEmpty {
-                Section("In Progress") {
-                    ForEach(downloads.active) { record in
-                        ActiveDownloadRow(record: record)
-                            .contextMenu { menu(for: record) }
-                            .swipeActions { deleteButton(record) }
-                    }
-                }
-            }
-            Section {
-                if downloads.library.isEmpty {
-                    Text("Movies and episodes you download appear here and play without a connection.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(downloads.library) { record in
-                    if record.season != nil {
-                        NavigationLink {
-                            DownloadedShowView(item: record.item)
-                        } label: {
-                            DownloadedRow(item: record.item, subtitle: episodesSubtitle(record.item))
-                        }
-                        .contextMenu {
-                            Button(role: .destructive) { downloads.deleteAll(of: record.item) } label: {
-                                Label("Delete All Episodes", systemImage: "trash")
-                            }
-                        }
-                    } else {
-                        Button { playLocal(record) } label: {
-                            DownloadedRow(item: record.item, subtitle: Format.bytes(record.totalBytes) ?? "Downloaded")
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu { menu(for: record) }
-                        .swipeActions { deleteButton(record) }
-                    }
-                }
-            } header: {
-                Text("Downloaded")
-            } footer: {
-                Text(storageLine(downloads))
-            }
-        }
-        .navigationTitle("Downloads")
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: Theme.railPosterWidth, maximum: Theme.railPosterWidth + 40), spacing: 16)]
     }
 
-    private func storageLine(_ downloads: DownloadManager) -> String {
-        let used = Format.bytes(downloads.usedBytes) ?? "Nothing"
-        guard let free = Format.bytes(DownloadManager.availableBytes) else { return "\(used) used." }
+    var body: some View {
+        let groups = DownloadGroup.make(from: model.downloads.records)
+            .filter { kindFilter.includes($0.item.kind) && status.includes($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if groups.isEmpty {
+                    ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle",
+                                           description: Text(emptyMessage))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 40)
+                } else {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
+                        ForEach(groups) { group in
+                            card(group)
+                        }
+                    }
+                }
+                Text(storageLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.vertical)
+        }
+        .navigationTitle("Downloads")
+        .navigationSubtitle(subtitle(groups.count))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { filterMenu }
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink { DownloadManagerView() } label: {
+                    Label("Download Manager", systemImage: "list.bullet")
+                }
+            }
+            SettingsToolbarItem()
+        }
+    }
+
+    private var emptyMessage: String {
+        if kindFilter != .all || status != .all { return "Nothing matches these filters." }
+        return "Movies and episodes you download appear here and play without a connection."
+    }
+
+    private func subtitle(_ count: Int) -> String {
+        var parts = [count == 1 ? "1 title" : "\(count) titles"]
+        if kindFilter != .all { parts.append(kindFilter.title) }
+        if status != .all { parts.append(status.title) }
+        return parts.joined(separator: " · ")
+    }
+
+    private var storageLine: String {
+        let used = Format.bytes(model.downloads.usedBytes) ?? "Nothing"
+        guard let free = Format.bytes(DownloadManager.availableBytes) else { return "\(used) used" }
         return "\(used) used · \(free) available"
     }
 
-    private func episodesSubtitle(_ item: MediaItem) -> String {
-        let count = model.downloads.downloadedEpisodes(of: item).filter { $0.state == .finished }.count
-        return count == 1 ? "1 episode" : "\(count) episodes"
+    private var filterMenu: some View {
+        Menu {
+            Picker("Type", selection: $kindFilter) {
+                ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu)
+            Picker("Status", selection: $status) {
+                ForEach(DownloadStatusFilter.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu)
+        } label: {
+            Label("Filter", systemImage: kindFilter != .all || status != .all
+                  ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .menuActionDismissBehavior(.disabled)
+    }
+
+    @ViewBuilder
+    private func card(_ group: DownloadGroup) -> some View {
+        let poster = PosterCard(item: group.item, progress: group.isShow ? nil : group.activeFraction, caption: group.caption)
+        Group {
+            if group.isShow {
+                NavigationLink { DownloadedShowView(item: group.item) } label: { poster }
+            } else if let record = group.finished.first {
+                Button { playLocal(record) } label: { poster }
+            } else {
+                NavigationLink { DownloadManagerView() } label: { poster }
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(for: group) }
+    }
+
+    @ViewBuilder
+    private func menu(for group: DownloadGroup) -> some View {
+        let downloads = model.downloads
+        if !group.isShow, let record = group.finished.first {
+            Button { playLocal(record) } label: { Label("Play", systemImage: "play") }
+        }
+        ForEach(group.active) { record in
+            switch record.state {
+            case .downloading, .queued:
+                Button { downloads.pause(record.id) } label: {
+                    Label(group.isShow ? "Pause \(record.displayTitle)" : "Pause", systemImage: "pause")
+                }
+            case .paused, .failed:
+                Button { downloads.resume(record.id) } label: {
+                    Label(record.state == .failed ? "Retry" : "Resume", systemImage: "arrow.clockwise")
+                }
+            case .finished:
+                EmptyView()
+            }
+        }
+        TitleContextMenu(item: group.item)
+        Button(role: .destructive) {
+            for record in group.records { downloads.delete(record.id) }
+        } label: {
+            Label(group.isShow ? "Delete All Episodes" : "Delete", systemImage: "trash")
+        }
     }
 
     private func playLocal(_ record: DownloadRecord) {
@@ -69,113 +136,73 @@ struct DownloadsView: View {
         play?.callAsFunction(PlaybackRequest(url: url, item: record.item, season: record.season, episode: record.episode,
                                              episodeTitle: record.episodeTitle, sourceLabel: "Downloaded"))
     }
+}
 
-    @ViewBuilder
-    private func menu(for record: DownloadRecord) -> some View {
-        let downloads = model.downloads
-        switch record.state {
-        case .finished:
-            Button { playLocal(record) } label: { Label("Play", systemImage: "play") }
-        case .downloading, .queued:
-            Button { downloads.pause(record.id) } label: { Label("Pause", systemImage: "pause") }
-        case .paused, .failed:
-            Button { downloads.resume(record.id) } label: { Label(record.state == .failed ? "Retry" : "Resume", systemImage: "arrow.clockwise") }
+/// The Status filter on Downloads.
+enum DownloadStatusFilter: String, CaseIterable, Identifiable {
+    case all, downloaded, downloading
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .downloaded: return "Downloaded"
+        case .downloading: return "Downloading"
         }
-        Button(role: .destructive) { downloads.delete(record.id) } label: { Label("Delete", systemImage: "trash") }
     }
 
-    private func deleteButton(_ record: DownloadRecord) -> some View {
-        Button(role: .destructive) { model.downloads.delete(record.id) } label: { Label("Delete", systemImage: "trash") }
+    func includes(_ group: DownloadGroup) -> Bool {
+        switch self {
+        case .all: return true
+        case .downloaded: return !group.finished.isEmpty
+        case .downloading: return !group.active.isEmpty
+        }
     }
 }
 
-private struct ActiveDownloadRow: View {
-    @Environment(AppModel.self) private var model
-    let record: DownloadRecord
+/// One title on the Downloads grid: a movie's file, or every episode of a show.
+struct DownloadGroup: Identifiable {
+    var item: MediaItem
+    var records: [DownloadRecord]
+    var id: String { item.id }
 
-    var body: some View {
-        HStack(spacing: 12) {
-            ArtworkImage(url: record.item.posterURL)
-                .frame(width: 44, height: 66)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(record.item.title).font(.headline).lineLimit(1)
-                if record.season != nil { Text(record.displayTitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                ProgressView(value: record.fraction)
-                Text(status).font(.caption).foregroundStyle(.secondary)
-            }
-            Button {
-                record.state == .downloading ? model.downloads.pause(record.id) : model.downloads.resume(record.id)
-            } label: {
-                Label(record.state == .downloading ? "Pause" : "Resume",
-                      systemImage: record.state == .downloading ? "pause.circle" : "arrow.down.circle")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .font(.title2)
-        }
+    var isShow: Bool { records.contains { $0.season != nil } }
+    var finished: [DownloadRecord] { records.filter { $0.state == .finished } }
+    var active: [DownloadRecord] { records.filter { $0.state != .finished } }
+
+    var activeFraction: Double? {
+        guard finished.isEmpty, let record = active.first, record.state == .downloading || record.state == .paused else { return nil }
+        return record.fraction
     }
 
-    private var status: String {
+    var caption: String {
+        if isShow {
+            var parts: [String] = []
+            let done = finished.count
+            if done > 0 { parts.append(done == 1 ? "1 episode" : "\(done) episodes") }
+            if !active.isEmpty { parts.append("\(active.count) downloading") }
+            return parts.joined(separator: " · ")
+        }
+        if let record = finished.first { return Format.bytes(record.totalBytes) ?? "Downloaded" }
+        guard let record = active.first else { return "" }
         switch record.state {
-        case .failed: return record.error ?? "Failed"
+        case .failed: return "Failed"
         case .paused: return "Paused"
         case .queued: return "Waiting"
-        default:
-            let received = Format.bytes(record.receivedBytes) ?? "0 MB"
-            guard let total = Format.bytes(record.totalBytes) else { return received }
-            return "\(received) of \(total)"
+        default: return "\(Int(record.fraction * 100))%"
         }
     }
-}
 
-private struct DownloadedRow: View {
-    let item: MediaItem
-    let subtitle: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ArtworkImage(url: item.posterURL)
-                .frame(width: 44, height: 66)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.headline).lineLimit(1)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+    /// Newest first, one entry per title.
+    static func make(from records: [DownloadRecord]) -> [DownloadGroup] {
+        var order: [String] = []
+        var byID: [String: DownloadGroup] = [:]
+        for record in records.sorted(by: { $0.addedAt > $1.addedAt }) {
+            if byID[record.item.id] == nil {
+                order.append(record.item.id)
+                byID[record.item.id] = DownloadGroup(item: record.item, records: [])
             }
-            Spacer()
+            byID[record.item.id]?.records.append(record)
         }
-        .contentShape(Rectangle())
-    }
-}
-
-/// The downloaded episodes of one show.
-private struct DownloadedShowView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.play) private var play
-    let item: MediaItem
-
-    var body: some View {
-        let episodes = model.downloads.downloadedEpisodes(of: item)
-            .filter { $0.state == .finished }
-            .sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
-        List {
-            ForEach(episodes) { record in
-                Button {
-                    if let url = model.downloads.localURL(for: record.id) {
-                        play?.callAsFunction(PlaybackRequest(url: url, item: item, season: record.season, episode: record.episode,
-                                                             episodeTitle: record.episodeTitle, sourceLabel: "Downloaded"))
-                    }
-                } label: {
-                    LabeledContent(record.displayTitle, value: Format.bytes(record.totalBytes) ?? "")
-                }
-                .contextMenu {
-                    Button(role: .destructive) { model.downloads.delete(record.id) } label: { Label("Delete", systemImage: "trash") }
-                }
-                .swipeActions {
-                    Button(role: .destructive) { model.downloads.delete(record.id) } label: { Label("Delete", systemImage: "trash") }
-                }
-            }
-        }
-        .navigationTitle(item.title)
+        return order.compactMap { byID[$0] }
     }
 }

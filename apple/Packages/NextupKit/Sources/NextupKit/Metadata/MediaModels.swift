@@ -123,6 +123,14 @@ public struct MediaDetail: Hashable, Codable, Sendable {
     public var episodeCount: Int?
     public var budget: Int?
     public var revenue: Int?
+    /// Tappable versions of the lists above (TMDB ids), for genre, studio and people pages.
+    public var genreRefs: [TMDBRef] = []
+    /// Companies for movies (`role` "company"), networks for shows (`role` "network").
+    public var studioRefs: [TMDBRef] = []
+    /// Directors for movies, creators for shows.
+    public var creatorRefs: [TMDBRef] = []
+    /// The franchise a movie belongs to ("Star Wars Collection").
+    public var collection: TMDBRef?
 
     public init(item: MediaItem, genres: [String] = [], runtimeMinutes: Int? = nil, tagline: String? = nil,
                 seasons: [SeasonSummary] = [], cast: [CastMember] = [], trailerYouTubeKey: String? = nil,
@@ -148,5 +156,22 @@ public struct MediaRail: Identifiable, Hashable, Sendable {
         self.id = id
         self.title = title
         self.items = items
+    }
+}
+
+/// Something with a TMDB id and a name that opens its own page: a person, genre, company,
+/// network or collection.
+public struct TMDBRef: Identifiable, Hashable, Codable, Sendable {
+    public var id: Int
+    public var name: String
+    public var imageURL: URL?
+    /// What the ref is in context: "Director", a character name, "company", "network"…
+    public var role: String?
+
+    public init(id: Int, name: String, imageURL: URL? = nil, role: String? = nil) {
+        self.id = id
+        self.name = name
+        self.imageURL = imageURL
+        self.role = role
     }
 }

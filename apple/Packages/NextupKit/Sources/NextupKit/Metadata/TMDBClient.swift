@@ -105,15 +105,25 @@ public struct TMDBClient: Sendable {
             detail.creators = (raw.credits?.crew ?? []).filter { $0.job == "Director" }.map(\.name)
             detail.writers = Array((raw.credits?.crew ?? []).filter { $0.department == "Writing" }.map(\.name).uniqued().prefix(3))
             detail.studios = (raw.production_companies ?? []).prefix(2).map(\.name)
+            detail.studioRefs = (raw.production_companies ?? []).prefix(4).compactMap { $0.ref(imagePath: $0.logo_path, role: "company") }
+            detail.creatorRefs = (raw.credits?.crew ?? []).filter { $0.job == "Director" }.compactMap { crew in
+                crew.id.map { TMDBRef(id: $0, name: crew.name, imageURL: Self.image(crew.profile_path, "w185"), role: "Director") }
+            }
+            if let c = raw.belongs_to_collection {
+                detail.collection = TMDBRef(id: c.id, name: c.name, imageURL: Self.image(c.backdrop_path ?? c.poster_path, "w780"))
+            }
         } else {
             let entries = raw.content_ratings?.results ?? []
             let pick = { (code: String) -> String? in entries.first { $0.iso_3166_1 == code && !($0.rating ?? "").isEmpty }?.rating }
             detail.certification = pick(region) ?? pick("US")
             detail.creators = (raw.created_by ?? []).map(\.name)
             detail.studios = (raw.networks ?? []).prefix(2).map(\.name)
+            detail.studioRefs = (raw.networks ?? []).prefix(4).compactMap { $0.ref(imagePath: $0.logo_path, role: "network") }
+            detail.creatorRefs = (raw.created_by ?? []).compactMap { $0.ref(imagePath: $0.profile_path, role: "Creator") }
             detail.episodeCount = raw.number_of_episodes
         }
         detail.status = raw.status
+        detail.genreRefs = (raw.genres ?? []).compactMap { $0.ref(imagePath: nil) }
         detail.originalLanguage = raw.original_language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }
         detail.releaseDate = (raw.release_date ?? raw.first_air_date).flatMap(Self.dateFormatter.date(from:))
         detail.voteCount = raw.vote_count
@@ -188,7 +198,7 @@ public struct TMDBClient: Sendable {
         return f
     }()
 
-    private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
+    func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
         guard let token = token(), !token.isEmpty else { throw HTTPError.notConfigured("TMDB") }
         var q: [String: String?] = query.mapValues { Optional($0) }
         q["language"] = language
@@ -201,7 +211,7 @@ public struct TMDBClient: Sendable {
 
     // MARK: Wire types
 
-    struct Page<T: Decodable>: Decodable { let results: [T] }
+    struct Page<T: Decodable>: Decodable { let results: [T]; let total_pages: Int? }
 
     struct Title: Decodable {
         let id: Int
@@ -236,11 +246,12 @@ public struct TMDBClient: Sendable {
     }
 
     struct Detail: Decodable {
-        struct Named: Decodable { let name: String }
+        struct Named: Decodable { let id: Int?; let name: String; let logo_path: String?; let profile_path: String? }
+        struct CollectionRef: Decodable { let id: Int; let name: String; let poster_path: String?; let backdrop_path: String? }
         struct External: Decodable { let imdb_id: String? }
         struct Credits: Decodable {
             struct Cast: Decodable { let id: Int; let name: String; let character: String?; let profile_path: String? }
-            struct Crew: Decodable { let name: String; let job: String?; let department: String? }
+            struct Crew: Decodable { let id: Int?; let name: String; let job: String?; let department: String?; let profile_path: String? }
             let cast: [Cast]
             let crew: [Crew]?
         }
@@ -297,6 +308,7 @@ public struct TMDBClient: Sendable {
         let number_of_episodes: Int?
         let budget: Int?
         let revenue: Int?
+        let belongs_to_collection: CollectionRef?
 
         var asResult: Title {
             Title(id: id, media_type: nil, title: title, name: name, overview: overview, poster_path: poster_path,
@@ -328,5 +340,12 @@ extension Sequence where Element: Hashable {
     func uniqued() -> [Element] {
         var seen = Set<Element>()
         return filter { seen.insert($0).inserted }
+    }
+}
+
+extension TMDBClient.Detail.Named {
+    func ref(imagePath: String?, role: String? = nil) -> TMDBRef? {
+        guard let id else { return nil }
+        return TMDBRef(id: id, name: name, imageURL: TMDBClient.image(imagePath, "w185"), role: role)
     }
 }

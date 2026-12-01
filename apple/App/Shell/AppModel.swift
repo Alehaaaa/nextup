@@ -23,7 +23,7 @@ final class AppModel {
             downloads.allowsCellular = preferences.downloadOverCellular
         }
     }
-    /// Saved on this device; shown in Library.
+    /// Saved on this device; shown as Home rows and in Discover.
     var favorites: [MediaItem] { didSet { defaults.save(favorites, key: Keys.favorites); settingsChanged() } }
     var watchlist: [MediaItem] { didSet { defaults.save(watchlist, key: Keys.watchlist); settingsChanged() } }
     /// iPhone/iPad open Settings as a sheet from the gear button; the Mac uses its Settings window.
@@ -120,7 +120,7 @@ final class AppModel {
         accountsChanged()
     }
 
-    /// Tells screens that depend on accounts (Home, Library) to reload.
+    /// Tells screens that depend on accounts (Home, Discover) to reload.
     func accountsChanged() {
         accountsRevision += 1
         settingsChanged()

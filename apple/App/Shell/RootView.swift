@@ -2,16 +2,16 @@ import SwiftUI
 import NextupKit
 
 enum AppSection: String, CaseIterable, Hashable, Identifiable {
-    case home, reels, search, library, settings
+    case home, discover, downloads, search, settings
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .home: return "Home"
-        case .reels: return "Reels"
+        case .discover: return "Discover"
+        case .downloads: return "Downloads"
         case .search: return "Search"
-        case .library: return "Library"
         case .settings: return "Settings"
         }
     }
@@ -19,9 +19,9 @@ enum AppSection: String, CaseIterable, Hashable, Identifiable {
     var symbol: String {
         switch self {
         case .home: return "house"
-        case .reels: return "play.rectangle.on.rectangle"
+        case .discover: return "safari"
+        case .downloads: return "arrow.down.circle"
         case .search: return "magnifyingglass"
-        case .library: return "rectangle.stack"
         case .settings: return "gearshape"
         }
     }
@@ -43,11 +43,11 @@ struct RootView: View {
             Tab(AppSection.home.title, systemImage: AppSection.home.symbol, value: AppSection.home) {
                 SectionStack(section: .home)
             }
-            Tab(AppSection.reels.title, systemImage: AppSection.reels.symbol, value: AppSection.reels) {
-                SectionStack(section: .reels)
+            Tab(AppSection.discover.title, systemImage: AppSection.discover.symbol, value: AppSection.discover) {
+                SectionStack(section: .discover)
             }
-            Tab(AppSection.library.title, systemImage: AppSection.library.symbol, value: AppSection.library) {
-                SectionStack(section: .library)
+            Tab(AppSection.downloads.title, systemImage: AppSection.downloads.symbol, value: AppSection.downloads) {
+                SectionStack(section: .downloads)
             }
             Tab(value: AppSection.search, role: .search) {
                 SectionStack(section: .search)
@@ -109,17 +109,17 @@ struct SectionStack: View {
             Group {
                 switch section {
                 case .home: HomeView()
-                case .reels: ReelsView()
+                case .discover: DiscoverView()
+                case .downloads: DownloadsView()
                 case .search: SearchView()
-                case .library: LibraryView()
                 case .settings: SettingsView()
                 }
             }
             .navigationDestination(for: MediaItem.self) { item in
                 TitleDetailView(item: item)
             }
-            .navigationDestination(for: MediaRail.self) { rail in
-                SeeAllView(rail: rail)
+            .navigationDestination(for: BrowseSource.self) { source in
+                BrowseView(source: source)
             }
         }
     }

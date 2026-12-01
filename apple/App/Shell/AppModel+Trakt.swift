@@ -1,0 +1,59 @@
+import Foundation
+import NextupKit
+
+/// A title paused on Trakt, with where it was left.
+struct TraktPausedEntry: Identifiable, Hashable {
+    var item: MediaItem
+    var season: Int?
+    var episode: Int?
+    var episodeTitle: String?
+    /// 0…1
+    var progress: Double
+    var id: String { item.id }
+
+    var caption: String {
+        var parts: [String] = []
+        if let season, let episode {
+            parts.append(String(format: "S%02dE%02d", season, episode) + (episodeTitle.map { " · \($0)" } ?? ""))
+        }
+        parts.append("\(Int(progress * 100))% watched")
+        return parts.joined(separator: " · ")
+    }
+}
+
+extension AppModel {
+    /// The Trakt watchlist as titles, newest additions first (Trakt's order).
+    func traktWatchlistItems() async throws -> [MediaItem] {
+        guard trakt.isSignedIn else { return [] }
+        let items: [MediaItem] = try await trakt.watchlist().compactMap { entry in
+            let kind: MediaKind = entry.type == "movie" ? .movie : .series
+            guard let title = entry.movie ?? entry.show else { return nil }
+            return MediaItem(kind: kind, tmdbID: title.ids.tmdb, imdbID: title.ids.imdb, title: title.title, year: title.year)
+        }
+        return await tmdb.withArtwork(items)
+    }
+
+    /// Movies and episodes paused on Trakt, most recent first, one entry per title.
+    func traktPaused() async throws -> [TraktPausedEntry] {
+        guard trakt.isSignedIn else { return [] }
+        var seen = Set<String>()
+        var entries: [TraktPausedEntry] = try await trakt.playback()
+            .sorted { ($0.paused_at ?? .distantPast) > ($1.paused_at ?? .distantPast) }
+            .compactMap { entry -> TraktPausedEntry? in
+                let item: MediaItem
+                if let movie = entry.movie {
+                    item = MediaItem(kind: .movie, tmdbID: movie.ids.tmdb, imdbID: movie.ids.imdb, title: movie.title, year: movie.year)
+                } else if let show = entry.show {
+                    item = MediaItem(kind: .series, tmdbID: show.ids.tmdb, imdbID: show.ids.imdb, title: show.title, year: show.year)
+                } else {
+                    return nil
+                }
+                guard seen.insert(item.id).inserted else { return nil }
+                return TraktPausedEntry(item: item, season: entry.episode?.season, episode: entry.episode?.number,
+                                        episodeTitle: entry.episode?.title, progress: entry.progress / 100)
+            }
+        let items = await tmdb.withArtwork(entries.map(\.item))
+        for index in entries.indices { entries[index].item = items[index] }
+        return entries
+    }
+}

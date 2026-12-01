@@ -28,6 +28,15 @@ struct Preferences: Codable, Equatable {
     var showHero = true
     var showTop10 = true
     var showAddonCatalogs = true
+    /// The user's arrangement of Home rows (row ids), from Edit Home.
+    var homeRowOrder: [String] = []
+    /// Rows switched on or off in Edit Home. Rows not listed use their default.
+    var homeRowVisibility: [String: Bool] = [:]
+    /// One Continue Watching row instead of separate Movies and Shows rows.
+    var mergeContinueWatching = false
+    /// Landscape artwork on catalog rows (the Flutter app's default), else posters.
+    var landscapeCards = true
+    var hideCardTitles = false
 
     init() {}
 
@@ -51,6 +60,11 @@ struct Preferences: Codable, Equatable {
         showHero = try c.decodeIfPresent(Bool.self, forKey: .showHero) ?? d.showHero
         showTop10 = try c.decodeIfPresent(Bool.self, forKey: .showTop10) ?? d.showTop10
         showAddonCatalogs = try c.decodeIfPresent(Bool.self, forKey: .showAddonCatalogs) ?? d.showAddonCatalogs
+        homeRowOrder = try c.decodeIfPresent([String].self, forKey: .homeRowOrder) ?? d.homeRowOrder
+        homeRowVisibility = try c.decodeIfPresent([String: Bool].self, forKey: .homeRowVisibility) ?? d.homeRowVisibility
+        mergeContinueWatching = try c.decodeIfPresent(Bool.self, forKey: .mergeContinueWatching) ?? d.mergeContinueWatching
+        landscapeCards = try c.decodeIfPresent(Bool.self, forKey: .landscapeCards) ?? d.landscapeCards
+        hideCardTitles = try c.decodeIfPresent(Bool.self, forKey: .hideCardTitles) ?? d.hideCardTitles
     }
 
     /// Applies the source options: drops what should be hidden, then orders the rest.

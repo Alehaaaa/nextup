@@ -80,10 +80,11 @@ public struct AddonClient: Sendable {
         return StreamLookup(streams: ordered, failedAddons: failures.sorted(), askedAddons: eligible.count)
     }
 
-    public func catalog(from addon: InstalledAddon, catalog: AddonManifest.Catalog, search: String? = nil, skip: Int = 0) async throws -> [StremioMeta] {
+    public func catalog(from addon: InstalledAddon, catalog: AddonManifest.Catalog, search: String? = nil, genre: String? = nil, skip: Int = 0) async throws -> [StremioMeta] {
         struct Response: Decodable { let metas: [StremioMeta]? }
         var extras: [String] = []
         if let search, !search.isEmpty { extras.append("search=\(Self.pathEscape(search))") }
+        if let genre, !genre.isEmpty { extras.append("genre=\(Self.pathEscape(genre))") }
         if skip > 0 { extras.append("skip=\(skip)") }
         let suffix = extras.isEmpty ? "" : "/" + extras.joined(separator: "&")
         let url = try URL.build("\(addon.baseURL)/catalog/\(catalog.type)/\(Self.pathEscape(catalog.id))\(suffix).json")

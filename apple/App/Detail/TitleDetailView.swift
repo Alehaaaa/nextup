@@ -18,6 +18,7 @@ struct TitleDetailView: View {
     @Environment(\.isCompactWidth) private var isCompact
     @State private var error: String?
     @State private var overviewExpanded = false
+    @State private var collection: CollectionDetail?
 
     init(item: MediaItem) {
         _item = State(initialValue: item)
@@ -36,7 +37,14 @@ struct TitleDetailView: View {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary).padding(.horizontal, Theme.gutter)
                 }
                 if item.kind == .series { episodesSection }
-                if let cast = detail?.cast, !cast.isEmpty { castRail(cast) }
+                if let detail, !(detail.cast.isEmpty && detail.creatorRefs.isEmpty) { castRail(detail) }
+                if let collection, collection.parts.count > 1 {
+                    PosterRail(title: collection.ref.name, items: collection.parts, seeAll: .collection(collection.ref)) { part in
+                        NavigationLink(value: part) { PosterCard(item: part, caption: part.year.map(String.init)) }
+                            .buttonStyle(.plain)
+                            .contextMenu { TitleContextMenu(item: part) }
+                    }
+                }
                 if let detail { AboutTitleSection(item: item, detail: detail).padding(.horizontal, Theme.gutter) }
                 if let similar = detail?.similar, !similar.isEmpty {
                     PosterRail(title: "More Like This", items: similar) { other in
@@ -411,24 +419,39 @@ struct TitleDetailView: View {
         return min(1, position / Double(runtime * 60))
     }
 
-    private func castRail(_ cast: [CastMember]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Cast").font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
+    /// Directors or creators, then the cast. Each opens the person's page with their credits.
+    private func castRail(_ detail: MediaDetail) -> some View {
+        var seen = Set<String>()
+        let people = (detail.creatorRefs + detail.cast.map {
+            TMDBRef(id: $0.id, name: $0.name, imageURL: $0.profileURL, role: $0.character)
+        }).filter { seen.insert("\($0.id)-\($0.role ?? "")").inserted }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Cast & Crew").font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(cast) { person in
-                        VStack(spacing: 6) {
-                            ArtworkImage(url: person.profileURL)
-                                .frame(width: 72, height: 72)
-                                .clipShape(Circle())
-                            Text(person.name).font(.caption.weight(.medium)).lineLimit(1)
-                            Text(person.character).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    ForEach(people, id: \.self) { person in
+                        NavigationLink(value: BrowseSource.person(TMDBRef(id: person.id, name: person.name, imageURL: person.imageURL))) {
+                            VStack(spacing: 6) {
+                                ArtworkImage(url: person.imageURL)
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(Circle())
+                                    .overlay {
+                                        if person.imageURL == nil {
+                                            Image(systemName: "person.fill").font(.title2).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                Text(person.name).font(.caption.weight(.medium)).lineLimit(1)
+                                Text(person.role ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .frame(width: 88)
+                            .contentShape(Rectangle())
                         }
-                        .frame(width: 88)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
             }
+            .scrollClipDisabled()
         }
     }
 
@@ -453,6 +476,9 @@ struct TitleDetailView: View {
                 if let id = item.tmdbID {
                     let loaded = try await tmdb.detail(kind: item.kind, tmdbID: id)
                     detail = loaded
+                    if let ref = loaded.collection {
+                        collection = try? await tmdb.collection(id: ref.id)
+                    }
                     let keepIMDb = item.imdbID
                     item = loaded.item
                     if item.imdbID == nil { item.imdbID = keepIMDb }
@@ -582,6 +608,25 @@ private struct AboutTitleSection: View {
             if let tagline = detail.tagline {
                 Text(tagline).font(.subheadline.italic()).foregroundStyle(.secondary)
             }
+            if !detail.genreRefs.isEmpty || !detail.studioRefs.isEmpty {
+                // Genres and studios open their own pages, like cast members.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(detail.genreRefs) { genre in
+                            NavigationLink(value: BrowseSource.genre(genre, item.kind)) { Text(genre.name) }
+                        }
+                        ForEach(detail.studioRefs) { studio in
+                            NavigationLink(value: BrowseSource.company(studio, item.kind)) {
+                                Label(studio.name, systemImage: studio.role == "network" ? "tv" : "building.2")
+                            }
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+            }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
                 ForEach(rows, id: \.0) { row in
                     GridRow {
@@ -604,14 +649,14 @@ private struct AboutTitleSection: View {
         if !detail.writers.isEmpty { rows.append(("Writers", detail.writers.joined(separator: ", "))) }
         let stars = detail.cast.prefix(4).map(\.name)
         if !stars.isEmpty { rows.append(("Stars", stars.joined(separator: ", "))) }
-        if !detail.genres.isEmpty { rows.append(("Genres", detail.genres.joined(separator: ", "))) }
+        if !detail.genres.isEmpty && detail.genreRefs.isEmpty { rows.append(("Genres", detail.genres.joined(separator: ", "))) }
         if let date = detail.releaseDate {
             rows.append((item.kind == .movie ? "Released" : "First aired", date.formatted(date: .long, time: .omitted)))
         }
         if let status = detail.status { rows.append(("Status", status)) }
         if item.kind == .series, let count = detail.episodeCount, count > 0 { rows.append(("Episodes", "\(count)")) }
         if let runtime = Format.runtime(detail.runtimeMinutes) { rows.append(("Runtime", runtime)) }
-        if !detail.studios.isEmpty { rows.append((item.kind == .movie ? "Studio" : "Network", detail.studios.joined(separator: ", "))) }
+        if !detail.studios.isEmpty && detail.studioRefs.isEmpty { rows.append((item.kind == .movie ? "Studio" : "Network", detail.studios.joined(separator: ", "))) }
         if let language = detail.originalLanguage { rows.append(("Language", language)) }
         if let rating = item.rating, rating > 0 {
             rows.append(("TMDB", String(format: "%.1f", rating) + (detail.voteCount.map { " (\($0.formatted()) votes)" } ?? "")))

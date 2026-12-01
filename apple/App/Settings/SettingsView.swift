@@ -180,7 +180,7 @@ private struct TraktSection: View {
         } header: {
             Text("Trakt")
         } footer: {
-            Text("Scrobbles what you watch and shows your paused items and watchlist in Library.")
+            Text("Scrobbles what you watch and shows your paused items and watchlist as Home rows and in Discover.")
         }
         .onAppear { signedIn = model.trakt.isSignedIn }
         .sheet(isPresented: $showingSignIn, onDismiss: { signedIn = model.trakt.isSignedIn }) {
@@ -437,13 +437,24 @@ private struct HomeSettingsView: View {
         Form {
             Section {
                 Toggle("Featured Carousel", isOn: $model.preferences.showHero)
-                Toggle("Top 10 Rows", isOn: $model.preferences.showTop10)
-                Toggle("Addon Catalog Rows", isOn: $model.preferences.showAddonCatalogs)
+                Toggle("Landscape Artwork", isOn: $model.preferences.landscapeCards)
+                Toggle("Hide Titles and Ratings", isOn: $model.preferences.hideCardTitles)
+                Toggle("One Continue Watching Row", isOn: $model.preferences.mergeContinueWatching)
+            }
+            Section {
+                NavigationLink("Home Rows") { HomeRowsSettingsList() }
             } footer: {
-                Text("Continue Watching always comes first. Addon rows follow the order of your addons.")
+                Text("Choose which rows Home shows and drag them into order. Edit Home at the bottom of Home does the same.")
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Home")
+    }
+}
+
+/// Edit Home's row list, pushed inside Settings instead of shown as a sheet.
+private struct HomeRowsSettingsList: View {
+    var body: some View {
+        HomeEditorView()
     }
 }

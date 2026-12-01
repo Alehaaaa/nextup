@@ -1,0 +1,255 @@
+import Foundation
+
+/// How TMDB's discover endpoint orders titles (the server sorts, so paging stays correct).
+public enum DiscoverSort: String, CaseIterable, Codable, Hashable, Sendable, Identifiable {
+    case popularity, rating, newest, oldest
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .popularity: return "Popularity"
+        case .rating: return "Rating"
+        case .newest: return "Newest"
+        case .oldest: return "Oldest"
+        }
+    }
+}
+
+/// The filters of a TMDB discover page: Discover's TMDB source, a genre, a studio or a network.
+public struct DiscoverFilter: Codable, Hashable, Sendable {
+    public var kind: MediaKind
+    public var sort: DiscoverSort
+    public var genreID: Int?
+    /// Original language, ISO 639-1 ("ja").
+    public var language: String?
+    /// Movies under two hours.
+    public var shortRuntime: Bool
+    public var companyID: Int?
+    public var networkID: Int?
+
+    public init(kind: MediaKind = .movie, sort: DiscoverSort = .popularity, genreID: Int? = nil, language: String? = nil,
+                shortRuntime: Bool = false, companyID: Int? = nil, networkID: Int? = nil) {
+        self.kind = kind
+        self.sort = sort
+        self.genreID = genreID
+        self.language = language
+        self.shortRuntime = shortRuntime
+        self.companyID = companyID
+        self.networkID = networkID
+    }
+
+    /// Path and query for `/discover/{movie|tv}`.
+    func request(page: Int, today: Date = Date()) -> (path: String, query: [String: String]) {
+        let movie = kind == .movie
+        let dateField = movie ? "primary_release_date" : "first_air_date"
+        var q: [String: String] = ["page": String(page), "include_adult": "false"]
+        switch sort {
+        case .popularity:
+            q["sort_by"] = "popularity.desc"
+        case .rating:
+            q["sort_by"] = "vote_average.desc"
+            q["vote_count.gte"] = "300"
+        case .newest:
+            q["sort_by"] = "\(dateField).desc"
+            q["\(dateField).lte"] = TMDBClient.dateFormatter.string(from: today)
+            q["vote_count.gte"] = "10"
+        case .oldest:
+            q["sort_by"] = "\(dateField).asc"
+            q["vote_count.gte"] = "50"
+        }
+        if let genreID { q["with_genres"] = String(genreID) }
+        if let language, !language.isEmpty { q["with_original_language"] = language }
+        if shortRuntime && movie { q["with_runtime.lte"] = "120" }
+        if let companyID { q["with_companies"] = String(companyID) }
+        if let networkID, !movie { q["with_networks"] = String(networkID) }
+        return ("/discover/\(movie ? "movie" : "tv")", q)
+    }
+}
+
+/// One page of a browse grid.
+public struct BrowsePage: Sendable {
+    public var items: [MediaItem]
+    public var hasMore: Bool
+
+    public init(items: [MediaItem], hasMore: Bool) {
+        self.items = items
+        self.hasMore = hasMore
+    }
+}
+
+/// A person's page: who they are and everything they appear in or made.
+public struct PersonDetail: Hashable, Sendable {
+    public var ref: TMDBRef
+    public var biography: String
+    public var knownFor: String?
+    public var birthday: Date?
+    public var deathday: Date?
+    public var placeOfBirth: String?
+    public var imdbID: String?
+    /// Every title, most popular first, with the person's role in it.
+    public var credits: [PersonCredit]
+}
+
+public struct PersonCredit: Identifiable, Hashable, Sendable {
+    public var item: MediaItem
+    /// "Character name" for cast, "Director, Writer" for crew.
+    public var role: String
+    public var popularity: Double
+    public var id: String { item.id }
+}
+
+/// A franchise ("The Lord of the Rings Collection") and its films in release order.
+public struct CollectionDetail: Hashable, Sendable {
+    public var ref: TMDBRef
+    public var overview: String
+    public var parts: [MediaItem]
+}
+
+extension TMDBClient {
+    /// TMDB discover, sorted and filtered by the server.
+    public func discover(_ filter: DiscoverFilter, page: Int = 1) async throws -> BrowsePage {
+        let request = filter.request(page: page)
+        let response: Page<Title> = try await get(request.path, request.query)
+        let items = response.results.compactMap { $0.item(defaultKind: filter.kind) }
+        return BrowsePage(items: items, hasMore: page < min(response.total_pages ?? 1, 500))
+    }
+
+    /// One page of a fixed list (Trending, Popular, Top Rated…).
+    public func listPage(_ list: ListKind, page: Int) async throws -> BrowsePage {
+        let response: Page<Title> = try await get(list.path, ["page": String(page)])
+        let items = response.results.compactMap { $0.item(defaultKind: list.kind) }
+        return BrowsePage(items: items, hasMore: page < min(response.total_pages ?? 1, 500))
+    }
+
+    /// Today's most watched movies and shows together, for the Top 10 row.
+    public func trendingToday() async throws -> [MediaItem] {
+        let response: Page<Title> = try await get("/trending/all/day", [:])
+        return response.results.compactMap { $0.item(defaultKind: nil) }
+    }
+
+    /// The genres TMDB knows for movies or shows, in the app language.
+    public func genres(kind: MediaKind) async throws -> [TMDBRef] {
+        struct Response: Decodable { struct G: Decodable { let id: Int; let name: String }; let genres: [G] }
+        let response: Response = try await get("/genre/\(kind.tmdbPath)/list", [:])
+        return response.genres.map { TMDBRef(id: $0.id, name: $0.name) }
+    }
+
+    public func person(id: Int) async throws -> PersonDetail {
+        struct Credit: Decodable {
+            let id: Int
+            let media_type: String?
+            let title: String?
+            let name: String?
+            let overview: String?
+            let poster_path: String?
+            let backdrop_path: String?
+            let release_date: String?
+            let first_air_date: String?
+            let vote_average: Double?
+            let popularity: Double?
+            let character: String?
+            let job: String?
+            let episode_count: Int?
+
+            var title_: TMDBClient.Title {
+                TMDBClient.Title(id: id, media_type: media_type, title: title, name: name, overview: overview, poster_path: poster_path,
+                      backdrop_path: backdrop_path, release_date: release_date, first_air_date: first_air_date,
+                      vote_average: vote_average)
+            }
+        }
+        struct Credits: Decodable { let cast: [Credit]?; let crew: [Credit]? }
+        struct Raw: Decodable {
+            let id: Int
+            let name: String
+            let biography: String?
+            let known_for_department: String?
+            let birthday: String?
+            let deathday: String?
+            let place_of_birth: String?
+            let profile_path: String?
+            let imdb_id: String?
+            let combined_credits: Credits?
+        }
+        let raw: Raw = try await get("/person/\(id)", ["append_to_response": "combined_credits"])
+        return PersonDetail(
+            ref: TMDBRef(id: raw.id, name: raw.name, imageURL: Self.image(raw.profile_path, "h632")),
+            biography: raw.biography ?? "",
+            knownFor: raw.known_for_department,
+            birthday: raw.birthday.flatMap(Self.dateFormatter.date(from:)),
+            deathday: raw.deathday.flatMap(Self.dateFormatter.date(from:)),
+            placeOfBirth: raw.place_of_birth,
+            imdbID: raw.imdb_id,
+            credits: Self.mergeCredits(
+                cast: (raw.combined_credits?.cast ?? []).map { ($0.title_, $0.character ?? "", $0.popularity ?? 0, $0.episode_count) },
+                crew: (raw.combined_credits?.crew ?? []).map { ($0.title_, $0.job ?? "", $0.popularity ?? 0, $0.episode_count) }
+            )
+        )
+    }
+
+    /// One entry per title: roles joined, talk-show cameos and untitled entries left out, most popular first.
+    static func mergeCredits(cast: [(Title, String, Double, Int?)], crew: [(Title, String, Double, Int?)]) -> [PersonCredit] {
+        var order: [String] = []
+        var merged: [String: PersonCredit] = [:]
+        for (title, role, popularity, _) in cast + crew {
+            guard let item = title.item(defaultKind: nil), !item.title.isEmpty else { continue }
+            let role = role.trimmingCharacters(in: .whitespaces)
+            if var existing = merged[item.id] {
+                if !role.isEmpty, !existing.role.components(separatedBy: ", ").contains(role) {
+                    existing.role = existing.role.isEmpty ? role : existing.role + ", " + role
+                }
+                existing.popularity = max(existing.popularity, popularity)
+                merged[item.id] = existing
+            } else {
+                order.append(item.id)
+                merged[item.id] = PersonCredit(item: item, role: role, popularity: popularity)
+            }
+        }
+        let credits = order.compactMap { merged[$0] }
+        return credits.enumerated()
+            .sorted { $0.element.popularity != $1.element.popularity ? $0.element.popularity > $1.element.popularity : $0.offset < $1.offset }
+            .map(\.element)
+    }
+
+    public func collection(id: Int) async throws -> CollectionDetail {
+        struct Raw: Decodable {
+            let id: Int
+            let name: String
+            let overview: String?
+            let backdrop_path: String?
+            let parts: [Title]
+        }
+        let raw: Raw = try await get("/collection/\(id)", [:])
+        let parts = raw.parts.compactMap { $0.item(defaultKind: .movie) }
+            .sorted { ($0.year ?? Int.max) < ($1.year ?? Int.max) }
+        return CollectionDetail(ref: TMDBRef(id: raw.id, name: raw.name, imageURL: Self.image(raw.backdrop_path, "w1280")),
+                                overview: raw.overview ?? "", parts: parts)
+    }
+}
+
+extension TMDBClient {
+    /// Fills in posters, backdrops, synopsis and rating for titles that arrive bare (Trakt lists),
+    /// in parallel, for the first `limit` titles with a TMDB id. Titles that fail stay as they were.
+    public func withArtwork(_ items: [MediaItem], limit: Int = 40) async -> [MediaItem] {
+        guard isConfigured else { return items }
+        var result = items
+        await withTaskGroup(of: (Int, MediaItem?).self) { group in
+            for (index, item) in items.enumerated().prefix(limit) where item.posterURL == nil {
+                guard let id = item.tmdbID else { continue }
+                group.addTask {
+                    let raw: Title? = try? await self.get("/\(item.kind.tmdbPath)/\(id)", [:])
+                    return (index, raw?.item(defaultKind: item.kind))
+                }
+            }
+            for await (index, found) in group {
+                guard let found else { continue }
+                result[index].posterURL = found.posterURL
+                result[index].backdropURL = found.backdropURL
+                if result[index].overview.isEmpty { result[index].overview = found.overview }
+                if result[index].rating == nil { result[index].rating = found.rating }
+                if result[index].year == nil { result[index].year = found.year }
+            }
+        }
+        return result
+    }
+}

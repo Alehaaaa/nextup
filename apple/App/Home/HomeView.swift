@@ -1,178 +1,87 @@
 import SwiftUI
 import NextupKit
 
-/// A Home row and how it is drawn.
-struct HomeRail: Identifiable {
-    var rail: MediaRail
-    var style: RailStyle
-    var id: String { rail.id }
-}
-
-/// The hero on top, and the rows ("branches") under it.
+/// The hero on top, then the rows ("branches") in the user's order, as in the Flutter app:
+/// Continue Watching, Top 10, watchlist and favourites, tracker rows, then addon catalogs.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
-    @State private var rails: [HomeRail] = []
     @State private var heroes: [MediaItem] = []
     @State private var heroLogos: [String: URL] = [:]
-    @State private var isLoading = false
-    @State private var loadError: String?
+    @State private var refresh = 0
+    @State private var editing = false
 
     var body: some View {
+        let rows = model.homeRows
+        let showHero = !heroes.isEmpty && model.preferences.showHero
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
-                if !heroes.isEmpty && model.preferences.showHero {
+                if showHero {
                     HeroCarousel(items: heroes, logos: heroLogos)
                 }
-
-                let continueWatching = model.continueWatching()
-                if !continueWatching.isEmpty {
-                    PosterRail(title: "Continue Watching", items: continueWatching) { entry in
-                        NavigationLink(value: entry.item) {
-                            WideCard(item: entry.item, progress: entry.fraction, caption: caption(for: entry))
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            TitleContextMenu(item: entry.item) { model.removeFromContinueWatching(entry.id) }
-                        }
-                    }
+                ForEach(rows) { row in
+                    HomeRowView(row: row, refresh: refresh)
                 }
-
-                ForEach(rails) { row in
-                    rail(row)
-                }
-
-                if rails.isEmpty && !isLoading {
-                    GetStartedCard(error: loadError)
+                if !model.hasTMDB && model.browsableCatalogs.isEmpty {
+                    GetStartedCard()
                         .padding(.horizontal, Theme.gutter)
-                        .padding(.top, heroes.isEmpty ? 24 : 0)
+                        .padding(.top, showHero ? 0 : 24)
                 }
+                Button { editing = true } label: {
+                    Label("Edit Home", systemImage: "slider.horizontal.3")
+                }
+                .buttonStyle(.glass)
+                .frame(maxWidth: .infinity)
             }
             .padding(.bottom, 40)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .ignoresSafeArea(edges: heroes.isEmpty || !model.preferences.showHero ? [] : .top)
-        .overlay { if isLoading && rails.isEmpty { ProgressView().controlSize(.large) } }
+        .ignoresSafeArea(edges: showHero ? .top : [])
         .navigationTitle("Home")
         .toolbar(removing: .title)
-        .toolbar { SettingsToolbarItem() }
-        .refreshable { await load() }
-        .task(id: "\(model.accountsRevision)-\(model.addons.count)-\(model.preferences.showTop10)-\(model.preferences.showAddonCatalogs)") { await load() }
-    }
-
-    @ViewBuilder
-    private func rail(_ row: HomeRail) -> some View {
-        switch row.style {
-        case .poster:
-            PosterRail(title: row.rail.title, items: row.rail.items, seeAll: row.rail) { item in
-                NavigationLink(value: item) { PosterCard(item: item) }
-                    .buttonStyle(.plain)
-                    .contextMenu { TitleContextMenu(item: item) }
-            }
-        case .wide:
-            PosterRail(title: row.rail.title, items: row.rail.items, seeAll: row.rail) { item in
-                NavigationLink(value: item) {
-                    WideCard(item: item, caption: [item.year.map(String.init), item.rating.map { String(format: "★ %.1f", $0) }]
-                        .compactMap { $0 }.joined(separator: " · "))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink { ReelsView() } label: {
+                    Label("Reels", systemImage: "play.rectangle.on.rectangle")
                 }
-                .buttonStyle(.plain)
-                .contextMenu { TitleContextMenu(item: item) }
             }
-        case .top10:
-            PosterRail(title: row.rail.title, items: Self.ranked(row.rail.items)) { entry in
-                NavigationLink(value: entry.item) { Top10Card(item: entry.item, rank: entry.rank) }
-                    .buttonStyle(.plain)
-                    .contextMenu { TitleContextMenu(item: entry.item) }
-            }
+            SettingsToolbarItem()
         }
-    }
-
-    private static func ranked(_ items: [MediaItem]) -> [RankedItem] {
-        items.prefix(10).enumerated().map { RankedItem(rank: $0.offset + 1, item: $0.element) }
-    }
-
-    private func caption(for entry: WatchProgress) -> String {
-        if let season = entry.season, let episode = entry.episode {
-            return String(format: "S%02dE%02d", season, episode) + (entry.episodeTitle.map { " · \($0)" } ?? "")
+        .sheet(isPresented: $editing) {
+            NavigationStack { HomeEditorView() }
+                .environment(model)
+                #if os(macOS)
+                .frame(minWidth: 460, minHeight: 560)
+                #endif
         }
-        return Format.remaining(position: entry.position, duration: entry.duration)
-    }
-
-    private static func style(for list: TMDBClient.ListKind) -> RailStyle {
-        switch list {
-        case .trendingMovies, .trendingSeries: return .poster
-        case .popularMovies, .popularSeries: return .wide
-        case .topRatedMovies, .topRatedSeries: return .top10
+        .refreshable {
+            refresh += 1
+            await loadHero()
         }
+        .task(id: "\(model.accountsRevision)-\(model.addons.count)") { await loadHero() }
     }
 
-    private func load() async {
-        isLoading = true
-        defer { isLoading = false }
-        loadError = nil
-
+    /// Featured titles: today's trending with artwork when TMDB is set up, else the first addon catalog.
+    private func loadHero() async {
         let tmdb = model.tmdb
-        let addonClient = model.addonClient
-        let addons = model.addons.filter(\.enabled)
-        let showTop10 = model.preferences.showTop10
-        let showAddonCatalogs = model.preferences.showAddonCatalogs
-
-        var loaded: [(Int, HomeRail)] = []
-        await withTaskGroup(of: (Int, HomeRail?).self) { group in
-            if tmdb.isConfigured {
-                for (i, list) in TMDBClient.ListKind.allCases.enumerated() {
-                    let style = Self.style(for: list)
-                    if style == .top10 && !showTop10 { continue }
-                    group.addTask {
-                        let items = (try? await tmdb.list(list)) ?? []
-                        guard !items.isEmpty else { return (i, nil) }
-                        let rail = MediaRail(id: "tmdb.\(list.rawValue)", title: list.title, items: items)
-                        return (i, HomeRail(rail: rail, style: style))
-                    }
-                }
-            }
-            // Addon catalogs follow, in the order the addons are listed in Settings.
-            var order = 100
-            for addon in showAddonCatalogs ? addons : [] {
-                for catalog in addon.manifest.catalogs where !catalog.requiresInput && ["movie", "series"].contains(catalog.type) {
-                    let slot = order
-                    order += 1
-                    group.addTask {
-                        let metas = (try? await addonClient.catalog(from: addon, catalog: catalog)) ?? []
-                        guard !metas.isEmpty else { return (slot, nil) }
-                        let rail = MediaRail(id: "\(addon.id)/\(catalog.identity)",
-                                             title: "\(catalog.name ?? catalog.id) · \(addon.manifest.name)",
-                                             items: metas.map(\.mediaItem))
-                        return (slot, HomeRail(rail: rail, style: .poster))
-                    }
-                }
-            }
-            for await (slot, rail) in group {
-                if let rail { loaded.append((slot, rail)) }
-            }
-        }
-        rails = loaded.sorted { $0.0 < $1.0 }.map(\.1)
-        heroes = Array((rails.first?.rail.items ?? []).filter { $0.backdropURL != nil }.prefix(6))
+        var items: [MediaItem] = []
         if tmdb.isConfigured {
-            var logos: [String: URL] = [:]
-            await withTaskGroup(of: (String, URL?).self) { group in
-                for hero in heroes {
-                    guard let id = hero.tmdbID else { continue }
-                    group.addTask { (hero.id, try? await tmdb.logo(kind: hero.kind, tmdbID: id)) }
-                }
-                for await (id, url) in group { if let url { logos[id] = url } }
+            items = (try? await tmdb.trendingToday()) ?? []
+        } else if let first = model.browsableCatalogs.first {
+            items = ((try? await model.addonClient.catalog(from: first.addon, catalog: first.catalog,
+                                                          genre: first.catalog.requiredGenre)) ?? []).map(\.mediaItem)
+        }
+        heroes = Array(items.filter { $0.backdropURL != nil }.prefix(6))
+        guard tmdb.isConfigured else { return }
+        var logos: [String: URL] = [:]
+        await withTaskGroup(of: (String, URL?).self) { group in
+            for hero in heroes {
+                guard let id = hero.tmdbID else { continue }
+                group.addTask { (hero.id, try? await tmdb.logo(kind: hero.kind, tmdbID: id)) }
             }
-            heroLogos = logos
+            for await (id, url) in group { if let url { logos[id] = url } }
         }
-        if rails.isEmpty && (tmdb.isConfigured || !addons.isEmpty) {
-            loadError = "Nothing loaded. Check your connection, TMDB token and addons."
-        }
+        heroLogos = logos
     }
-}
-
-private struct RankedItem: Identifiable {
-    let rank: Int
-    let item: MediaItem
-    var id: String { item.id }
 }
 
 /// Full-bleed hero that pages through a few featured titles. The artwork extends under the
@@ -298,7 +207,7 @@ private struct HeroFacts: View {
 }
 
 private struct GetStartedCard: View {
-    var error: String?
+    var error: String? = nil
 
     var body: some View {
         ContentUnavailableView {

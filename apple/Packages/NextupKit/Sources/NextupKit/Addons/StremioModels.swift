@@ -39,8 +39,20 @@ public struct AddonManifest: Codable, Hashable, Sendable {
 
         public var identity: String { "\(type)/\(id)" }
         public var supportsSearch: Bool { extra?.contains { $0.name == "search" } ?? false }
+        /// The catalog's genre choices (its `genre` extra), for the Genre filter.
+        public var genreOptions: [String] { extra?.first { $0.name == "genre" }?.options ?? [] }
+        /// Whether the catalog pages with `skip`.
+        public var supportsSkip: Bool { extra?.contains { $0.name == "skip" } ?? false }
         /// Catalogs that cannot be shown without user input (search-only, genre-required).
         public var requiresInput: Bool { extra?.contains { $0.isRequired == true } ?? false }
+        /// Can be browsed without typing: nothing required, or only a genre picked from its options.
+        public var isBrowsable: Bool {
+            !(extra ?? []).contains { $0.isRequired == true && !($0.name == "genre" && !($0.options ?? []).isEmpty) }
+        }
+        /// The genre to ask for when the catalog requires one.
+        public var requiredGenre: String? {
+            extra?.first { $0.name == "genre" && $0.isRequired == true }?.options?.first
+        }
     }
 
     public var id: String
