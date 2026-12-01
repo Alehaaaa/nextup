@@ -35,9 +35,22 @@ struct NextupApp: App {
         // Artwork is fetched by AsyncImage through the shared session: a larger cache stops posters
         // reloading (and flashing) every time a row scrolls back into view.
         URLCache.shared = URLCache(memoryCapacity: 96 << 20, diskCapacity: 768 << 20)
+        Log.start(header: Self.logHeader)
+        #if os(iOS)
+        CrashReports.shared.start()
+        #endif
         let model = AppModel()
         _model = State(initialValue: model)
         _sync = State(initialValue: SyncController(model: model))
+    }
+
+    private static var logHeader: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = "\(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?"))"
+        var system = utsname()
+        uname(&system)
+        let machine = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return "version \(version) · \(ProcessInfo.processInfo.operatingSystemVersionString) · \(machine)"
     }
 
     var body: some Scene {

@@ -326,6 +326,11 @@ private struct AboutSection: View {
         Section("About") {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
             Link("Nextup on GitHub", destination: URL(string: "https://github.com/Alehaaaa/nextup")!)
+            if let log = Log.currentFile {
+                ShareLink(item: log) { Label("Share Today's Log", systemImage: "doc.text") }
+            }
+            Text("Logs are also in the Files app: On My iPhone → Nextup → Logs.")
+                .font(.footnote).foregroundStyle(.secondary)
             Text("Nextup is an unofficial fork of Debrify. It is not affiliated with or endorsed by the Debrify project.")
                 .font(.footnote).foregroundStyle(.secondary)
         }

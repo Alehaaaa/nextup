@@ -65,8 +65,14 @@ public struct AddonClient: Sendable {
             }
             for await (index, name, result) in group {
                 switch result {
-                case .success(let streams): collected.append((index, streams))
-                case .failure: failures.append(name)
+                case .success(let streams):
+                    collected.append((index, streams))
+                    Log.info("\(name): \(streams.count) streams for \(type) \(id)", "addons")
+                case .failure(let error):
+                    failures.append(name)
+                    // An invalid address would print the addon URL, which can hold a debrid key.
+                    let text = if case HTTPError.invalidURL = error { "invalid address" } else { Log.describe(error) }
+                    Log.error("\(name) failed for \(type) \(id): \(text)", "addons")
                 }
             }
         }

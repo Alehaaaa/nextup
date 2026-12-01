@@ -91,7 +91,24 @@ public struct HTTPClient: Sendable {
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
+            // Coding path only: bodies can carry account keys inside stream links.
+            if let decoding = error as? DecodingError {
+                Log.error("Decoding \(T.self) from \(Log.redact(url)): \(Self.summary(decoding))", "http")
+            }
             throw HTTPError.decoding(String(describing: T.self))
+        }
+    }
+
+    static func summary(_ error: DecodingError) -> String {
+        func path(_ context: DecodingError.Context) -> String {
+            context.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
+        }
+        switch error {
+        case .typeMismatch(let type, let c): return "type mismatch \(type) at \(path(c))"
+        case .valueNotFound(let type, let c): return "missing \(type) at \(path(c))"
+        case .keyNotFound(let key, let c): return "missing key \(key.stringValue) at \(path(c))"
+        case .dataCorrupted(let c): return "not JSON at \(path(c))"
+        @unknown default: return "unknown"
         }
     }
 

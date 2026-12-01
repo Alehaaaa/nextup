@@ -171,7 +171,13 @@ final class AppModel {
     /// Every source for a movie or episode: addon streams first, then provider results not
     /// already listed (same torrent hash).
     func streams(for target: SourceTarget) async -> StreamLookup {
-        let item = target.item
+        var item = target.item
+        // Addons find titles by IMDb id. Titles opened from a TMDB row before their page has
+        // loaded don't have it yet, which used to return no addon sources at all.
+        if item.imdbID == nil, let tmdbID = item.tmdbID, tmdb.isConfigured {
+            item.imdbID = try? await tmdb.externalIMDbID(kind: item.kind, tmdbID: tmdbID)
+            if item.imdbID == nil { Log.error("No IMDb id for \(item.title); addons can't be asked", "sources") }
+        }
         let addonsCopy = addons
         let client = addonClient
         let providers = self.providers
@@ -194,6 +200,7 @@ final class AppModel {
         }
         lookup.failedAddons += found.failed
         lookup.askedAddons += engineCount
+        Log.info("\(item.title) \(target.season.map { "S\($0)" } ?? "")\(target.episode.map { "E\($0)" } ?? ""): \(lookup.streams.count) sources, \(found.results.count) from providers, failed: \(lookup.failedAddons.joined(separator: ", "))", "sources")
         return lookup
     }
 
@@ -238,6 +245,17 @@ final class AppModel {
 
     /// Turns one addon stream into a URL the player or the downloader can open.
     func resolve(_ stream: StremioStream, for target: SourceTarget) async throws -> ResolvedStream {
+        do {
+            let resolved = try await resolveStream(stream, for: target)
+            Log.info("Resolved \(stream.headline) → \(Log.redact(resolved.url))", "sources")
+            return resolved
+        } catch {
+            Log.error("Could not open \(stream.headline): \(Log.describe(error))", "sources")
+            throw error
+        }
+    }
+
+    private func resolveStream(_ stream: StremioStream, for target: SourceTarget) async throws -> ResolvedStream {
         if let direct = stream.url, let url = URL(string: direct) {
             return ResolvedStream(url: url, filename: stream.behaviorHints?.filename, sizeBytes: stream.sizeBytes)
         }

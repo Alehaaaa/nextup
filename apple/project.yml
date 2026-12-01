@@ -66,6 +66,8 @@ targets:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         LSApplicationQueriesSchemes: [vlc-x-callback, infuse]
         UIFileSharingEnabled: true
+        # Shows Documents (with the Logs folder) in the Files app under On My iPhone → Nextup.
+        LSSupportsOpeningDocumentsInPlace: true
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1,2"

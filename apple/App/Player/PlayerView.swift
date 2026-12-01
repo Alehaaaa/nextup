@@ -28,6 +28,8 @@ final class PlayerController {
     @ObservationIgnored private var tickObserver: Any?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    /// Failure, stall and error-log notices for the current item, written to the log file.
+    @ObservationIgnored private var logObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var lastSaved: Double = 0
     @ObservationIgnored private var scrobbleStarted = false
     @ObservationIgnored private var segments = SkipSegments.empty
@@ -68,8 +70,10 @@ final class PlayerController {
         lastSaved = 0
         scrobbleStarted = false
 
+        Log.info("Play \(request.displayTitle) · source \(request.sourceLabel ?? "-") · \(Log.redact(request.url))", "player")
         let item = AVPlayerItem(url: request.url)
         item.preferredForwardBufferDuration = 30
+        observeForLog(item)
         #if !os(macOS)
         item.externalMetadata = Self.metadata(for: request)
         #endif
@@ -100,10 +104,31 @@ final class PlayerController {
         return items
     }
 
+    /// Everything AVFoundation reports about the item goes to the log, so a failed or crashing
+    /// stream leaves a trail in Files → Nextup → Logs.
+    private func observeForLog(_ item: AVPlayerItem) {
+        logObservers.forEach(NotificationCenter.default.removeObserver)
+        let center = NotificationCenter.default
+        logObservers = [
+            center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { note in
+                Log.error("Stopped before the end: \(Log.describe(note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error))", "player")
+            },
+            center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { _ in
+                Log.info("Stalled (buffering)", "player")
+            },
+            center.addObserver(forName: .AVPlayerItemNewErrorLogEntry, object: item, queue: .main) { note in
+                guard let entry = (note.object as? AVPlayerItem)?.errorLog()?.events.last else { return }
+                Log.error("Error log: \(entry.errorStatusCode) \(entry.errorDomain) \(entry.errorComment ?? "")", "player")
+            },
+        ]
+    }
+
     private func handle(status: AVPlayerItem.Status, message: String?) {
         switch status {
         case .readyToPlay where !isReady:
             isReady = true
+            let tracks = player.currentItem?.tracks.compactMap { $0.assetTrack?.mediaType.rawValue }.joined(separator: ",") ?? ""
+            Log.info("Ready · duration \(Int(duration)) s · tracks \(tracks)", "player")
             if let resume = model.progress.position(for: request.playbackKey), resume > 15 {
                 player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
             }
@@ -111,6 +136,7 @@ final class PlayerController {
             scrobble(.start)
             Task { await prepareEpisodeExtras() }
         case .failed:
+            Log.error("Failed: \(Log.describe(player.currentItem?.error))", "player")
             let text = Self.explain(message, url: request.url)
             failure = text
             onFailure?(text)
@@ -215,6 +241,7 @@ final class PlayerController {
             let request = try await model.playbackRequest(for: finishing.item, episode: next)
             load(request)
         } catch {
+            Log.error("Next episode: \(Log.describe(error))", "player")
             failure = error.localizedDescription
             onFailure?(error.localizedDescription)
         }
@@ -270,6 +297,9 @@ final class PlayerController {
         statusObservation?.invalidate()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
+        logObservers.forEach(NotificationCenter.default.removeObserver)
+        logObservers = []
+        Log.info("Closed at \(Int(position)) of \(Int(duration)) s", "player")
     }
 
     /// Links that hand the stream to another player app.
