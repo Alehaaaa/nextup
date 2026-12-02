@@ -126,7 +126,9 @@ struct HomeRowView: View {
     @State private var isLoading = false
 
     var body: some View {
-        Group {
+        // A VStack, not a Group: an empty Group has no view to run `.task` on, so rows that
+        // start empty would never load.
+        VStack(alignment: .leading, spacing: 0) {
             switch row.kind {
             case .continueWatching(let kind):
                 let entries = model.continueWatching().filter { kind == nil || $0.item.kind == kind }
@@ -273,7 +275,6 @@ private struct RankedItem: Identifiable {
 /// page (and Cedar's Edit Branch).
 struct HomeEditorView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         @Bindable var model = model
@@ -311,10 +312,5 @@ struct HomeEditorView: View {
         #endif
         .navigationTitle("Edit Home")
         .inlineTitle()
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
-            }
-        }
     }
 }

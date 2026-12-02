@@ -130,8 +130,19 @@ struct TitleDetailView: View {
                 ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
                 Link(destination: url) { Label("Open on IMDb", systemImage: "safari") }
             }
-            if let key = detail?.trailerYouTubeKey, let url = URL(string: "https://www.youtube.com/watch?v=\(key)") {
-                Link(destination: url) { Label("Watch Trailer", systemImage: "film") }
+            Section {
+                if item.kind == .series {
+                    Button { playRandom() } label: { Label("Play Random Episode", systemImage: "dice") }
+                        .disabled(episodes.isEmpty)
+                }
+                Button { model.toggleFavorite(item) } label: {
+                    model.isFavorite(item)
+                        ? Label("Remove from Favorites", systemImage: "heart.slash")
+                        : Label("Add to Favorites", systemImage: "heart")
+                }
+                if let key = detail?.trailerYouTubeKey, let url = URL(string: "https://www.youtube.com/watch?v=\(key)") {
+                    Link(destination: url) { Label("Watch Trailer", systemImage: "film") }
+                }
             }
             if resumeEntry != nil {
                 Button(role: .destructive) { model.removeFromContinueWatching(item.id) } label: {
@@ -172,23 +183,17 @@ struct TitleDetailView: View {
                     } icon: {
                         Image(systemName: "play.fill")
                     }
+                    .lineLimit(1)
                     .frame(maxWidth: isCompact ? .infinity : nil)
                 }
                 .buttonStyle(.glassProminent)
+                .layoutPriority(1)
                 .disabled(item.imdbID == nil)
 
-                if item.kind == .series {
-                    actionButton("Random", symbol: "dice") { playRandom() }
-                        .disabled(episodes.isEmpty)
-                }
-                actionButton("Favorite", symbol: model.isFavorite(item) ? "heart.fill" : "heart") {
-                    model.toggleFavorite(item)
-                }
+                // Only Watchlist and Download sit beside Play; Random, Favorite and the trailer
+                // live in the ⋯ menu so the main button keeps its room.
                 actionButton("Watchlist", symbol: model.isOnWatchlist(item) ? "bookmark.fill" : "bookmark") {
                     model.toggleWatchlist(item)
-                }
-                if let key = detail?.trailerYouTubeKey, let url = URL(string: "https://www.youtube.com/watch?v=\(key)") {
-                    actionButton("Trailer", symbol: "film") { openURL(url) }
                 }
                 downloadButton
             }

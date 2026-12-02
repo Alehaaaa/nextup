@@ -40,6 +40,7 @@ struct DownloadsView: View {
             .padding(.vertical)
         }
         .navigationTitle("Downloads")
+        .rootTitle()
         .navigationSubtitle(subtitle(groups.count))
         .toolbar {
             ToolbarItem(placement: .primaryAction) { filterMenu }

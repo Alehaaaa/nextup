@@ -8,7 +8,6 @@ struct HomeView: View {
     @State private var heroes: [MediaItem] = []
     @State private var heroLogos: [String: URL] = [:]
     @State private var refresh = 0
-    @State private var editing = false
 
     var body: some View {
         let rows = model.homeRows
@@ -26,7 +25,7 @@ struct HomeView: View {
                         .padding(.horizontal, Theme.gutter)
                         .padding(.top, showHero ? 0 : 24)
                 }
-                Button { editing = true } label: {
+                NavigationLink { HomeEditorView() } label: {
                     Label("Edit Home", systemImage: "slider.horizontal.3")
                 }
                 .buttonStyle(.glass)
@@ -37,7 +36,7 @@ struct HomeView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .ignoresSafeArea(edges: showHero ? .top : [])
         .navigationTitle("Home")
-        .toolbar(removing: .title)
+        .rootTitle(hidden: true)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 NavigationLink { ReelsView() } label: {
@@ -45,13 +44,6 @@ struct HomeView: View {
                 }
             }
             SettingsToolbarItem()
-        }
-        .sheet(isPresented: $editing) {
-            NavigationStack { HomeEditorView() }
-                .environment(model)
-                #if os(macOS)
-                .frame(minWidth: 460, minHeight: 560)
-                #endif
         }
         .refreshable {
             refresh += 1

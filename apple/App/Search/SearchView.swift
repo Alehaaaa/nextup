@@ -25,6 +25,7 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Search")
+        .rootTitle()
         .inlineTitle()
         .toolbar { SettingsToolbarItem() }
         #if os(iOS)

@@ -62,6 +62,27 @@ extension View {
     }
 }
 
+extension View {
+    /// Tab roots: no large title in the top-left corner. The title stays for the back button
+    /// and the Mac window, shown small and centered, or not at all when `hidden`.
+    @ViewBuilder
+    func rootTitle(hidden: Bool = false) -> some View {
+        #if os(iOS)
+        if hidden {
+            // An empty principal item replaces the title view, so nothing is drawn even where
+            // `toolbar(removing: .title)` still leaves the large title.
+            navigationBarTitleDisplayMode(.inline)
+                .toolbar(removing: .title)
+                .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) } }
+        } else {
+            navigationBarTitleDisplayMode(.inline)
+        }
+        #else
+        self
+        #endif
+    }
+}
+
 extension EnvironmentValues {
     /// iPhone-width layout. Always false on the Mac, where windows use the regular layout.
     var isCompactWidth: Bool {
