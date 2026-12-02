@@ -288,7 +288,7 @@ private struct StreamRow: View {
     /// The release name when the addon gives one, else its own heading.
     private var primaryLine: String {
         if let file = stream.behaviorHints?.filename, !file.isEmpty { return file }
-        if let first = stream.title?.components(separatedBy: "\n").first, !first.isEmpty { return first }
+        if let first = stream.title?.readable.components(separatedBy: "\n").first, !first.isEmpty { return first }
         if let first = stream.description?.components(separatedBy: "\n").first, !first.isEmpty { return first }
         return stream.headline.replacingOccurrences(of: "\n", with: " ")
     }

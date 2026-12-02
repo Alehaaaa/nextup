@@ -65,8 +65,8 @@ final class PictureInPicture: NSObject {
 
     fileprivate func stopped() {
         isActive = false
-        // Back to the GPU only once the app is on screen; otherwise when it becomes active.
-        if UIApplication.shared.applicationState == .active { player?.renderer?.setMode(.gpu) }
+        // Back to the screen output now, or when the app is opened again (no GPU work in the background).
+        if UIApplication.shared.applicationState == .active { player?.leavePictureInPicture() }
         onStop?()
     }
 }
@@ -74,7 +74,7 @@ final class PictureInPicture: NSObject {
 extension PictureInPicture: AVPictureInPictureControllerDelegate {
     nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
         // The floating window keeps running in the background, where only CPU drawing is allowed.
-        onMain { player?.renderer?.setMode(.cpu) }
+        onMain { player?.enterPictureInPicture() }
     }
 
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
@@ -85,7 +85,7 @@ extension PictureInPicture: AVPictureInPictureControllerDelegate {
                                                 failedToStartPictureInPictureWithError error: Error) {
         onMain {
             Log.error("Picture in Picture: \(Log.describe(error))", "player")
-            if UIApplication.shared.applicationState == .active { player?.renderer?.setMode(.gpu) }
+            player?.leavePictureInPicture()
         }
     }
 

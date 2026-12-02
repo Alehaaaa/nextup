@@ -77,8 +77,8 @@ struct MPVPlayerScreen: View {
         if session.airPlay.isActive {
             ContentUnavailableView("Playing on \(session.airPlay.routeName ?? "TV")", systemImage: "airplay.video",
                                    description: Text(session.request.displayTitle))
-        } else if let renderer = player.renderer {
-            MPVVideoView(layer: renderer.displayLayer)
+        } else {
+            MPVVideoView(layer: player.layer, pictureInPictureLayer: player.renderer?.displayLayer)
         }
         #else
         MPVVideoView(layer: player.layer)

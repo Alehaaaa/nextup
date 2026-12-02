@@ -47,10 +47,11 @@ final class MPVPlayer {
     /// Called with the new paused state whenever it changes, for Picture in Picture and Now Playing.
     @ObservationIgnored var onPauseChange: ((Bool) -> Void)?
 
-    #if os(iOS)
-    @ObservationIgnored private(set) var renderer: MPVRenderer?
-    #else
+    /// mpv's own video output draws here (Vulkan through MoltenVK), with mpv's own colour handling.
     let layer = MPVMetalLayer()
+    #if os(iOS)
+    /// Picture in Picture only: mpv's software output, shown on a system video layer.
+    @ObservationIgnored private(set) var renderer: MPVRenderer?
     #endif
     @ObservationIgnored private var handle: OpaquePointer?
     @ObservationIgnored private var timer: Timer?
@@ -62,22 +63,11 @@ final class MPVPlayer {
             return
         }
         handle = mpv
-        #if os(iOS)
-        set("vo", "libmpv")
-        #else
         var layerRef = layer
         _ = mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &layerRef)
         set("vo", "gpu-next")
         set("gpu-api", "vulkan")
-        #endif
         set("hwdec", "videotoolbox")
-        #if os(iOS)
-        // The OpenGL ES hand-over takes 8-bit packed 4:2:2 (what 8-bit files decode to anyway);
-        // VideoToolbox converts 10-bit HEVC to it. NV12 came out green.
-        set("hwdec-image-format", "uyvy422")
-        set("target-prim", "bt.709")
-        set("target-trc", "srgb")
-        #endif
         set("video-rotate", "no")
         set("keep-open", "yes")
         set("cache", "yes")
@@ -94,12 +84,27 @@ final class MPVPlayer {
         }
         #if os(iOS)
         renderer = MPVRenderer(mpv: mpv)
-        if renderer?.isReady != true {
-            failure = "The player engine could not start."
-            Log.error("mpv render context failed", "mpv")
-        }
         #endif
     }
+
+    #if os(iOS)
+    /// Moves mpv's picture to the Picture in Picture layer (software drawing, allowed in the background).
+    func enterPictureInPicture() {
+        guard let mpv = handle, let renderer, renderer.attach() else { return }
+        mpv_set_property_string(mpv, "hwdec", "videotoolbox-copy")
+        mpv_set_property_string(mpv, "vo", "libmpv")
+        Log.info("mpv draws for Picture in Picture", "mpv")
+    }
+
+    /// Back to mpv's own output on the screen.
+    func leavePictureInPicture() {
+        guard let mpv = handle, let renderer, renderer.isAttached else { return }
+        mpv_set_property_string(mpv, "vo", "gpu-next")
+        mpv_set_property_string(mpv, "hwdec", "videotoolbox")
+        renderer.detach()
+        Log.info("mpv draws on screen", "mpv")
+    }
+    #endif
 
     func load(_ url: URL, startAt seconds: Double) {
         Log.info("mpv load \(Log.redact(url)) at \(Int(seconds)) s", "mpv")
@@ -310,7 +315,6 @@ final class MPVPlayer {
     }
 }
 
-#if os(macOS)
 /// MoltenVK sometimes asks for a 1×1 drawable while the view is being laid out; ignoring that
 /// avoids a black frame (the same workaround as MPVKit's sample app).
 final class MPVMetalLayer: CAMetalLayer {
@@ -319,4 +323,3 @@ final class MPVMetalLayer: CAMetalLayer {
         set { if newValue.width > 1 && newValue.height > 1 { super.drawableSize = newValue } }
     }
 }
-#endif

@@ -139,8 +139,8 @@ public struct StremioStream: Codable, Hashable, Sendable, Identifiable {
     public var id: String { [infoHash, url, ytId, externalUrl, title, name].compactMap { $0 }.joined(separator: "|") + "#\(fileIdx ?? -1)" }
 
     /// The free-text label addons use for quality/size/seeders, title first.
-    public var label: String { description ?? title ?? "" }
-    public var headline: String { name ?? addonName ?? "Stream" }
+    public var label: String { (description ?? title ?? "").readable }
+    public var headline: String { (name ?? addonName ?? "Stream").readable }
 
     public var magnet: String? {
         guard let infoHash, !infoHash.isEmpty else { return nil }

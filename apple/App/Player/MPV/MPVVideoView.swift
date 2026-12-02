@@ -4,27 +4,42 @@ import AVFoundation
 #endif
 
 #if os(iOS)
-/// Hosts the renderer's display layer, sized to the view.
+/// Hosts mpv's video layer, with the Picture in Picture layer underneath it: that one only shows
+/// frames while Picture in Picture runs, but has to be on screen for the system to start it.
 struct MPVVideoView: UIViewRepresentable {
-    let layer: AVSampleBufferDisplayLayer
+    let layer: MPVMetalLayer
+    let pictureInPictureLayer: AVSampleBufferDisplayLayer?
 
-    func makeUIView(context: Context) -> HostView { HostView(videoLayer: layer) }
+    func makeUIView(context: Context) -> HostView { HostView(videoLayer: layer, pictureInPictureLayer: pictureInPictureLayer) }
     func updateUIView(_ view: HostView, context: Context) {}
 
     final class HostView: UIView {
-        let videoLayer: AVSampleBufferDisplayLayer
-        init(videoLayer: AVSampleBufferDisplayLayer) {
+        let videoLayer: MPVMetalLayer
+        let pictureInPictureLayer: AVSampleBufferDisplayLayer?
+
+        init(videoLayer: MPVMetalLayer, pictureInPictureLayer: AVSampleBufferDisplayLayer?) {
             self.videoLayer = videoLayer
+            self.pictureInPictureLayer = pictureInPictureLayer
             super.init(frame: .zero)
             backgroundColor = .black
+            if let pictureInPictureLayer {
+                pictureInPictureLayer.removeFromSuperlayer()
+                layer.addSublayer(pictureInPictureLayer)
+            }
             videoLayer.removeFromSuperlayer()
+            videoLayer.contentsScale = UIScreen.main.nativeScale
+            videoLayer.framebufferOnly = true
+            videoLayer.backgroundColor = UIColor.black.cgColor
             layer.addSublayer(videoLayer)
         }
+
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            pictureInPictureLayer?.frame = bounds
             videoLayer.frame = bounds
             CATransaction.commit()
         }

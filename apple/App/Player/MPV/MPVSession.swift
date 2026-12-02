@@ -320,23 +320,20 @@ final class MPVSession {
     // MARK: Background
 
     #if os(iOS)
-    /// iOS allows no GPU work in the background: drawing stops (and playback pauses) unless Picture in
-    /// Picture is up, which draws on the CPU.
+    /// iOS allows no GPU work in the background: playback pauses there unless Picture in Picture
+    /// (which draws on the CPU) or AirPlay is playing.
     private func observeApp() {
-        let center = NotificationCenter.default
         appObservers = [
-            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.pictureInPicture.isActive else { return }
-                    if !self.airPlay.isActive { self.player.pause() }
-                    self.player.renderer?.suspend(true)
+                    guard let self, !self.pictureInPicture.isActive, !self.airPlay.isActive else { return }
+                    self.player.pause()
                 }
             },
-            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.player.renderer?.suspend(false)
-                    if !self.pictureInPicture.isActive { self.player.renderer?.setMode(.gpu) }
+                    guard let self, !self.pictureInPicture.isActive else { return }
+                    self.player.leavePictureInPicture()
                 }
             },
         ]

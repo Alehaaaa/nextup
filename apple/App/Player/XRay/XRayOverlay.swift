@@ -234,7 +234,7 @@ private struct XRayCard: View {
             if !facts.isEmpty {
                 XRaySectionHeader("Trivia", systemImage: "lightbulb")
                 ForEach(facts) { fact in
-                    Text(fact.text)
+                    Text(fact.text.readable)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -270,9 +270,9 @@ private struct XRayLine: View {
                 .frame(width: 44, height: 44)
                 .background(.white.opacity(0.08), in: .circle)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.medium)).lineLimit(2)
+                Text(title.readable).font(.subheadline.weight(.medium)).lineLimit(2)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle.readable).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }
@@ -296,11 +296,11 @@ private struct XRayPersonRow: View {
             .frame(width: 44, height: 44)
             .clipShape(.circle)
             VStack(alignment: .leading, spacing: 2) {
-                Text(person.name)
+                Text(person.name.readable)
                     .font(.headline)
                     .lineLimit(1)
                 if let character = person.character {
-                    Text(character)
+                    Text(character.readable)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
