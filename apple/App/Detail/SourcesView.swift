@@ -31,6 +31,9 @@ struct SourcesView: View {
     @State private var qualityFilter: StreamQuality?
     @State private var addonFilter: String?
     @State private var cachedOnly = false
+    /// Shows what the saved filters hide, for this sheet only.
+    @State private var ignoreFilters = false
+    @State private var editingFilters = false
     @State private var resolvingID: String?
     @State private var error: String?
 
@@ -43,6 +46,9 @@ struct SourcesView: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                     ToolbarItem(placement: .primaryAction) { filterMenu }
                 }
+        }
+        .sheet(isPresented: $editingFilters) {
+            SourceFiltersSheet().environment(model)
         }
         .task {
             sort = model.preferences.sourceSort
@@ -83,12 +89,28 @@ struct SourcesView: View {
                 }
             }
             Toggle("Cached Only", isOn: $cachedOnly)
+            Section {
+                Button { editingFilters = true } label: {
+                    Label(filterCount > 0 ? "My Filters (\(filterCount))…" : "My Filters…", systemImage: "slider.horizontal.3")
+                }
+                if filterCount > 0 {
+                    Toggle("Show Filtered Sources", isOn: $ignoreFilters)
+                }
+            }
         } label: {
             Label("Sort and Filter", systemImage: isFiltering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
     }
 
-    private var isFiltering: Bool { qualityFilter != nil || addonFilter != nil || cachedOnly }
+    private var isFiltering: Bool { qualityFilter != nil || addonFilter != nil || cachedOnly || (filterCount > 0 && !ignoreFilters) }
+
+    private var filterCount: Int { model.preferences.activeSourceFilterCount }
+
+    /// How many sources the saved filters hide right now.
+    private var hiddenByFilters: Int {
+        guard !ignoreFilters, let streams = lookup?.streams else { return 0 }
+        return streams.count - model.preferences.arrange(streams, sort: sort).count
+    }
 
     private var qualities: [StreamQuality] {
         Array(Set((lookup?.streams ?? []).map(\.quality))).sorted(by: >)
@@ -99,7 +121,7 @@ struct SourcesView: View {
     }
 
     private var visible: [StremioStream] {
-        model.preferences.arrange(lookup?.streams ?? [], sort: sort).filter { stream in
+        model.preferences.arrange(lookup?.streams ?? [], sort: sort, filtered: !ignoreFilters).filter { stream in
             if let qualityFilter, stream.quality != qualityFilter { return false }
             if let addonFilter, stream.addonName != addonFilter { return false }
             if cachedOnly, stream.traits.cache != .cached { return false }
@@ -165,16 +187,33 @@ struct SourcesView: View {
                             }
                         }
                     } footer: {
-                        if !lookup.failedAddons.isEmpty {
-                            Text("Did not answer: \(lookup.failedAddons.joined(separator: ", ")). Pull down to try again.")
+                        VStack(alignment: .leading, spacing: 6) {
+                            if hiddenByFilters > 0 {
+                                Button(hiddenByFilters == 1 ? "1 source hidden by your filters. Show it" : "\(hiddenByFilters) sources hidden by your filters. Show them") {
+                                    ignoreFilters = true
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.footnote)
+                            }
+                            if !lookup.failedAddons.isEmpty {
+                                Text("Did not answer: \(lookup.failedAddons.joined(separator: ", ")). Pull down to try again.")
+                            }
                         }
                     }
                 }
                 .refreshable { await load() }
                 .overlay {
                     if streams.isEmpty {
-                        ContentUnavailableView("No sources match", systemImage: "line.3.horizontal.decrease.circle",
-                                               description: Text("Change the filters, or the source options in Settings."))
+                        ContentUnavailableView {
+                            Label("No sources match", systemImage: "line.3.horizontal.decrease.circle")
+                        } description: {
+                            Text(hiddenByFilters > 0 ? "Your filters hide all \(lookup.streams.count) sources." : "Change the filters to see more.")
+                        } actions: {
+                            if hiddenByFilters > 0 {
+                                Button("Show All Sources") { ignoreFilters = true }
+                                Button("Edit Filters") { editingFilters = true }
+                            }
+                        }
                     }
                 }
             }

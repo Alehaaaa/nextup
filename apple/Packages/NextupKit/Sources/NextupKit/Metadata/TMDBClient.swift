@@ -60,7 +60,7 @@ public struct TMDBClient: Sendable {
     public func search(_ query: String) async throws -> [MediaItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        let response: Page<Title> = try await get("/search/multi", ["query": trimmed, "include_adult": "false"])
+        let response: Page<Title> = try await get("/search/multi", ["query": trimmed, "include_adult": "false"], cacheFor: 3600)
         return response.results.compactMap { $0.item(defaultKind: nil) }
     }
 
@@ -211,15 +211,17 @@ public struct TMDBClient: Sendable {
         return f
     }()
 
-    func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
+    /// TMDB answers are cached: titles, people and lists change slowly, trending a little faster.
+    func get<T: Decodable>(_ path: String, _ query: [String: String], cacheFor maxAge: TimeInterval? = nil) async throws -> T {
         guard let token = token(), !token.isEmpty else { throw HTTPError.notConfigured("TMDB") }
         var q: [String: String?] = query.mapValues { Optional($0) }
         q["language"] = language
         let url = try URL.build(base + path, query: q)
+        let age = maxAge ?? (path.contains("trending") || path.contains("/discover") ? 3600 : 6 * 3600)
         return try await http.json(T.self, "GET", url, headers: [
             "Authorization": "Bearer \(token)",
             "Accept": "application/json",
-        ])
+        ], cacheFor: age)
     }
 
     // MARK: Wire types

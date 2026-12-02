@@ -4,7 +4,7 @@ import Foundation
 public final class MDBListClient: @unchecked Sendable {
     private let base = "https://api.mdblist.com"
     private let secrets: SecretStoring
-    private let http: HTTPClient
+    let http: HTTPClient
 
     public init(secrets: SecretStoring, http: HTTPClient = .shared) {
         self.secrets = secrets
@@ -17,7 +17,7 @@ public final class MDBListClient: @unchecked Sendable {
     }
     public var isConfigured: Bool { apiKey != nil }
 
-    private func url(_ path: String, _ query: [String: String?] = [:]) throws -> URL {
+    func url(_ path: String, _ query: [String: String?] = [:]) throws -> URL {
         guard let apiKey else { throw HTTPError.notConfigured("MDBList") }
         var query = query
         query["apikey"] = apiKey

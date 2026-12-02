@@ -19,11 +19,12 @@ public enum SecretKey {
     public static let webDAVPassword = "webdav.password"
     public static let simklToken = "simkl.accessToken"
     public static let mdblistKey = "mdblist.apiKey"
+    public static let omdbKey = "omdb.apiKey"
     /// Cookies from the in-app Amazon sign-in, for live X-Ray. Device-tied, so never synced.
     public static let amazonSession = "amazon.session"
 
     /// What sync carries between the user's devices.
-    public static let synced = [realDebridToken, torboxToken, allDebridToken, tmdbToken, traktSession, simklToken, mdblistKey]
+    public static let synced = [realDebridToken, torboxToken, allDebridToken, tmdbToken, traktSession, simklToken, mdblistKey, omdbKey]
 }
 
 public final class KeychainSecretStore: SecretStoring, @unchecked Sendable {

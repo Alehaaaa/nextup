@@ -1,8 +1,8 @@
 import SwiftUI
 import NextupKit
 
-/// Kept short on purpose: three groups on one page, each opening its own small page.
-/// The same view on iPhone, iPad and in the Mac Settings window.
+/// One page of groups: the services Nextup talks to (split by what they do), then how the app
+/// behaves, then storage. Each row opens its own small page. The same view on iPhone, iPad and Mac.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(SyncController.self) private var sync
@@ -11,7 +11,7 @@ struct SettingsView: View {
         @Bindable var model = model
         let _ = model.accountsRevision
         Form {
-            Section("Accounts") {
+            Section {
                 ForEach(DebridService.allCases) { service in
                     NavigationLink {
                         Form { DebridAccountRow(service: service) }.formStyle(.grouped).navigationTitle(service.displayName)
@@ -19,6 +19,19 @@ struct SettingsView: View {
                         LabeledContent(service.displayName, value: model.secret(service.secretKey).isEmpty ? "Not set" : "Connected")
                     }
                 }
+                if model.configuredDebrid.count > 1 {
+                    Picker("Play Torrents With", selection: $model.preferredDebrid) {
+                        Text("Automatic").tag(DebridService?.none)
+                        ForEach(model.configuredDebrid) { Text($0.displayName).tag(DebridService?.some($0)) }
+                    }
+                }
+            } header: {
+                Text("Debrid")
+            } footer: {
+                Text("Turns torrent sources into streams you can play and download.")
+            }
+
+            Section {
                 NavigationLink {
                     Form { TraktSection() }.formStyle(.grouped).navigationTitle("Trakt")
                 } label: {
@@ -34,34 +47,64 @@ struct SettingsView: View {
                 } label: {
                     LabeledContent("MDBList", value: model.mdblist.isConfigured ? "Connected" : "Not set")
                 }
+            } header: {
+                Text("Trackers")
+            } footer: {
+                Text("Keep your history and watchlists in sync, and add their lists to Home.")
+            }
+
+            Section {
                 NavigationLink {
                     Form { MetadataSection() }.formStyle(.grouped).navigationTitle("TMDB")
                 } label: {
                     LabeledContent("TMDB", value: model.hasTMDB ? "Connected" : "Not set")
                 }
-                if model.configuredDebrid.count > 1 {
-                    Picker("Play torrents with", selection: $model.preferredDebrid) {
-                        Text("Automatic").tag(DebridService?.none)
-                        ForEach(model.configuredDebrid) { Text($0.displayName).tag(DebridService?.some($0)) }
-                    }
+                NavigationLink {
+                    Form { OMDbSection() }.formStyle(.grouped).navigationTitle("OMDb")
+                } label: {
+                    LabeledContent("OMDb", value: model.omdb.isConfigured ? "Connected" : "Not set")
                 }
+                NavigationLink {
+                    RatingsSettingsView()
+                } label: {
+                    LabeledContent("Ratings", value: ratingsSummary)
+                }
+            } header: {
+                Text("Metadata")
+            } footer: {
+                Text("Artwork, details and scores on title pages.")
             }
 
             Section {
                 NavigationLink {
                     PlaybackSettingsView()
                 } label: {
-                    LabeledContent("Playback & Sources", value: model.preferences.sourceSort.title)
+                    Text("Playback")
+                }
+                NavigationLink {
+                    SourceSettingsView()
+                } label: {
+                    LabeledContent("Sources & Filters", value: sourcesSummary)
                 }
                 NavigationLink {
                     DownloadSettingsView()
                 } label: {
-                    LabeledContent("Downloads", value: model.preferences.downloadMode == .ask ? "Ask" : "Automatic")
+                    LabeledContent("Downloads", value: model.preferences.seriesDownload.title)
                 }
                 NavigationLink {
                     HomeSettingsView()
                 } label: {
                     Text("Home")
+                }
+            } header: {
+                Text("App")
+            }
+
+            Section {
+                NavigationLink {
+                    Form { AddonsSection() }.formStyle(.grouped).navigationTitle("Addons")
+                } label: {
+                    LabeledContent("Addons", value: "\(model.addons.filter(\.enabled).count) on")
                 }
                 NavigationLink {
                     ProvidersSettingsView()
@@ -70,21 +113,147 @@ struct SettingsView: View {
                     LabeledContent("Providers", value: "\(model.providers.enabledEngines.count) on")
                 }
                 NavigationLink {
-                    Form { AddonsSection() }.formStyle(.grouped).navigationTitle("Addons")
-                } label: {
-                    LabeledContent("Addons", value: "\(model.addons.filter(\.enabled).count) on")
-                }
-                NavigationLink {
                     SyncSettingsView()
                 } label: {
                     LabeledContent("Sync", value: sync.isConnected ? sync.account.preset.displayName : "Off")
                 }
+            } header: {
+                Text("Content")
             }
 
+            CacheSection()
             AboutSection()
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
+    }
+
+    private var ratingsSummary: String {
+        guard model.hasRatingProvider else { return "TMDB only" }
+        let shown = model.preferences.ratingOrderFull.filter { !model.preferences.hiddenRatings.contains($0) }
+        return "\(shown.count) shown"
+    }
+
+    private var sourcesSummary: String {
+        let count = model.preferences.activeSourceFilterCount
+        return count == 0 ? model.preferences.sourceSort.title : (count == 1 ? "1 filter" : "\(count) filters")
+    }
+}
+
+// MARK: Cache
+
+private struct CacheSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var size: Int64?
+    @State private var clearing = false
+
+    var body: some View {
+        Section {
+            LabeledContent("Saved Answers and Artwork", value: size.map { Format.bytes($0) ?? "None" } ?? "…")
+            Button(clearing ? "Clearing…" : "Clear Cache", role: .destructive) {
+                clearing = true
+                Task {
+                    await model.clearCaches()
+                    size = await model.cacheSize()
+                    clearing = false
+                }
+            }
+            .disabled(clearing)
+        } header: {
+            Text("Storage")
+        } footer: {
+            Text("Titles, lists and ratings are kept for hours to days so pages open instantly and work offline. Downloads are not affected.")
+        }
+        .task { size = await model.cacheSize() }
+    }
+}
+
+// MARK: OMDb
+
+private struct OMDbSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var key = ""
+    @State private var status: String?
+
+    var body: some View {
+        Section {
+            SecureField("API Key", text: $key)
+                .autocorrectionDisabled()
+                .onSubmit(save)
+            Button("Save") { save() }.disabled(key.trimmingCharacters(in: .whitespaces) == model.secret(SecretKey.omdbKey))
+            Link("Get a free key", destination: URL(string: "https://www.omdbapi.com/apikey.aspx")!)
+            if model.omdb.isConfigured {
+                Button("Remove Key", role: .destructive) {
+                    model.setSecret(nil, for: SecretKey.omdbKey)
+                    key = ""
+                    status = nil
+                }
+            }
+        } footer: {
+            Text(status ?? "Adds IMDb, Rotten Tomatoes and Metacritic scores. The free key allows 1,000 titles a day; scores are saved, so each title is asked for once.")
+        }
+        .onAppear { key = model.secret(SecretKey.omdbKey) }
+    }
+
+    private func save() {
+        model.setSecret(key, for: SecretKey.omdbKey)
+        guard model.omdb.isConfigured else { status = nil; return }
+        status = "Checking…"
+        Task {
+            do {
+                let found = try await model.omdb.ratings(imdbID: "tt0111161", cacheFor: 0)
+                status = found.isEmpty ? "OMDb answered, but without scores." : "Connected."
+            } catch {
+                status = "OMDb didn't accept this key: \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+// MARK: Ratings
+
+private struct RatingsSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            if !model.hasRatingProvider {
+                Section {
+                    Label("Add an OMDb or MDBList key to see more than TMDB's score.", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                ForEach(model.preferences.ratingOrderFull) { source in
+                    Toggle(isOn: Binding(
+                        get: { !model.preferences.hiddenRatings.contains(source) },
+                        set: { on in
+                            if on { model.preferences.hiddenRatings.remove(source) } else { model.preferences.hiddenRatings.insert(source) }
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(source.title)
+                            Text(source.providers).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .onMove { from, to in
+                    var order = model.preferences.ratingOrderFull
+                    order.move(fromOffsets: from, toOffset: to)
+                    model.preferences.ratingOrder = order
+                }
+            } header: {
+                Text("Shown on Title Pages")
+            } footer: {
+                Text("Drag to set the order. MDBList supplies every score; OMDb covers IMDb, Rotten Tomatoes critics and Metacritic.")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Ratings")
+        #if os(iOS)
+        .toolbar { EditButton() }
+        #endif
     }
 }
 
@@ -105,11 +274,9 @@ private struct MetadataSection: View {
                 Spacer()
                 Link("Get a token", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
             }
-        } header: {
-            Text("Metadata")
         } footer: {
-            Text(model.hasTMDB ? "TMDB is connected. Home rows, search and title pages use it."
-                               : "TMDB powers Home rows, search and title pages. Without it, Nextup uses your catalog addons.")
+            Text(model.hasTMDB ? "Connected. Home, search and title pages use TMDB."
+                               : "Powers Home, search and title pages. Without it, Nextup uses your catalog addons.")
         }
         .onAppear { token = model.secret(SecretKey.tmdbToken) }
     }
@@ -187,10 +354,8 @@ private struct TraktSection: View {
             } else {
                 Button("Connect Trakt") { showingSignIn = true }
             }
-        } header: {
-            Text("Trakt")
         } footer: {
-            Text("Scrobbles what you watch and shows your paused items and watchlist as Home rows and in Discover.")
+            Text("Scrobbles what you watch and brings your paused items and watchlist to Home and Discover.")
         }
         .onAppear { signedIn = model.trakt.isSignedIn }
         .sheet(isPresented: $showingSignIn, onDismiss: { signedIn = model.trakt.isSignedIn }) {
@@ -295,8 +460,6 @@ private struct SimklSection: View {
             } else {
                 Button("Connect Simkl") { start() }
             }
-        } header: {
-            Text("Simkl")
         } footer: {
             Text(message ?? "Scrobbles what you watch and adds your Simkl lists to Home and Discover.")
         }
@@ -351,10 +514,8 @@ private struct MDBListSection: View {
                     status = nil
                 }
             }
-        } header: {
-            Text("MDBList")
         } footer: {
-            Text(status ?? "Scrobbles what you watch and adds your MDBList watchlist and lists to Home and Discover.")
+            Text(status ?? "Scrobbles what you watch, adds your watchlist and lists to Home and Discover, and supplies ratings.")
         }
         .onAppear { key = model.secret(SecretKey.mdblistKey) }
     }
@@ -455,7 +616,7 @@ private struct AboutSection: View {
     }
 }
 
-// MARK: Playback & Sources
+// MARK: Playback
 
 private struct PlaybackSettingsView: View {
     @Environment(AppModel.self) private var model
@@ -484,27 +645,12 @@ private struct PlaybackSettingsView: View {
             } header: {
                 Text("Playback")
             } footer: {
-                Text("Subtitles come from OpenSubtitles and any subtitle addon you install; the player's captions button picks another language or file and fixes timing. Intro and credits times come from SkipDB, TheIntroDB and IntroDB. X-Ray shows who is in each scene, from Prime Video's X-Ray for about 3,000 movies, when the player's controls are up; for episodes, pausing shows the episode's cast. Without credits data, Up Next appears 35 seconds before the end.")
+                Text("Subtitles turn on in this language when available; the captions button in the player changes them. X-Ray shows who is on screen when the controls are up.")
             }
 
-            Section {
-                Picker("Sort Sources", selection: $model.preferences.sourceSort) {
-                    ForEach(SourceSort.allCases) { Text($0.title).tag($0) }
-                }
-                Picker("Highest Quality", selection: $model.preferences.maxQuality) {
-                    Text("No Limit").tag(0)
-                    ForEach([StreamQuality.uhd2160, .hd1080, .hd720], id: \.self) { Text($0.label).tag($0.rawValue) }
-                }
-                Toggle("Cached Sources First", isOn: $model.preferences.cachedFirst)
-                Toggle("Hide CAM and Telesync", isOn: $model.preferences.hideLowQualitySources)
-            } header: {
-                Text("Sources")
-            } footer: {
-                Text("Also used when Nextup picks a source by itself: Up Next, season downloads and Play Best Source.")
-            }
         }
         .formStyle(.grouped)
-        .navigationTitle("Playback & Sources")
+        .navigationTitle("Playback")
     }
 }
 
@@ -517,9 +663,6 @@ private struct DownloadSettingsView: View {
         @Bindable var model = model
         Form {
             Section {
-                Picker("When You Press Download", selection: $model.preferences.downloadMode) {
-                    ForEach(DownloadMode.allCases) { Text($0.title).tag($0) }
-                }
                 Picker("For Shows", selection: $model.preferences.seriesDownload) {
                     ForEach(SeriesDownload.allCases) { Text($0.title).tag($0) }
                 }
@@ -528,7 +671,7 @@ private struct DownloadSettingsView: View {
                             value: $model.preferences.nextEpisodeCount, in: 2...20)
                 }
             } footer: {
-                Text("Several episodes always use the best source for each. Long-press an episode to choose its source.")
+                Text("Several episodes always use the best source for each. What a single Download does is set in Sources & Filters.")
             }
 
             Section {
@@ -540,7 +683,7 @@ private struct DownloadSettingsView: View {
                 Toggle("Download Over Cellular", isOn: $model.preferences.downloadOverCellular)
                 #endif
             } footer: {
-                Text("The quality limit applies when Nextup picks the source, so episodes stay small. Sources you choose yourself are downloaded as they are.")
+                Text("Applies when Nextup picks the source. Sources you choose yourself download as they are.")
             }
 
             Section {

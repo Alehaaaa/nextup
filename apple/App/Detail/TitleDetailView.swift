@@ -23,6 +23,8 @@ struct TitleDetailView: View {
     @State private var trailer: InAppVideo?
     @State private var loadingTrailer = false
     @State private var trailerMessage: String?
+    @State private var ratings: [Rating] = []
+    @State private var findingSource = false
 
     init(item: MediaItem) {
         _item = State(initialValue: item)
@@ -73,6 +75,7 @@ struct TitleDetailView: View {
             ToolbarItem(placement: .primaryAction) { moreMenu }
         }
         .task { await load() }
+        .task(id: ratingsKey) { ratings = await model.ratings(for: item) }
         .inAppVideo($trailer)
         .overlay {
             if loadingTrailer { ProgressView("Loading trailer…").padding().glassEffect(in: .rect(cornerRadius: Theme.corner)) }
@@ -132,6 +135,7 @@ struct TitleDetailView: View {
                         Text(facts).font(.subheadline.weight(.medium))
                     }
                 }
+                if !ratings.isEmpty { RatingsRow(ratings: ratings) }
                 if let genres = detail?.genres, !genres.isEmpty {
                     Text(genres.prefix(3).joined(separator: " · "))
                         .font(.footnote).foregroundStyle(.secondary)
@@ -161,6 +165,7 @@ struct TitleDetailView: View {
                 Link(destination: url) { Label("Open on IMDb", systemImage: "safari") }
             }
             Section {
+                Button { sourceTarget = primaryTarget } label: { Label("Choose Source…", systemImage: "list.bullet") }
                 if item.kind == .series {
                     Button { playRandom() } label: { Label("Play Random Episode", systemImage: "dice") }
                         .disabled(episodes.isEmpty)
@@ -194,7 +199,7 @@ struct TitleDetailView: View {
         } else if let runtime = Format.runtime(detail?.runtimeMinutes) {
             parts.append(runtime)
         }
-        if let rating = item.rating, rating > 0 { parts.append(String(format: "★ %.1f", rating)) }
+        if ratings.isEmpty, let rating = item.rating, rating > 0 { parts.append(String(format: "★ %.1f", rating)) }
         if item.kind == .series, let status = detail?.status, status == "Ended" || status == "Canceled" { parts.append(status) }
         return parts.joined(separator: " · ")
     }
@@ -360,15 +365,44 @@ struct TitleDetailView: View {
         return SourceTarget(item: item, season: first?.season ?? 1, episode: first?.number ?? 1, episodeTitle: first?.title)
     }
 
-    /// Downloaded files play straight away, offline; everything else goes through the sources sheet.
+    /// Downloaded files play straight away, offline; everything else goes through the sources
+    /// sheet, or straight to the best source when Play is set to pick one.
     private func open(_ target: SourceTarget) {
         let key = target.season.flatMap { s in target.episode.map { "\(item.id):\(s):\($0)" } } ?? item.id
         if target.intent == .play, let local = model.downloads.localURL(for: key) {
             play?.callAsFunction(PlaybackRequest(url: local, item: item, season: target.season, episode: target.episode,
                                                  episodeTitle: target.episodeTitle, sourceLabel: "Downloaded"))
+        } else if target.intent == .play, model.preferences.playMode == .automatic {
+            playBest(target)
         } else {
             sourceTarget = target
         }
+    }
+
+    /// Play set to Play Best Source: the first source that passes the filters and opens. When none
+    /// does, the sources sheet opens so the user can pick.
+    private func playBest(_ target: SourceTarget) {
+        guard !findingSource else { return }
+        findingSource = true
+        downloadMessage = "Finding the best source…"
+        Task {
+            defer { findingSource = false }
+            do {
+                let resolved = try await model.autoResolve(target)
+                downloadMessage = nil
+                play?.callAsFunction(PlaybackRequest(url: resolved.url, item: item, season: target.season, episode: target.episode,
+                                                     episodeTitle: target.episodeTitle, sourceLabel: resolved.filename))
+            } catch {
+                downloadMessage = "No source opened by itself. Pick one below."
+                sourceTarget = target
+            }
+        }
+    }
+
+    /// Changes when the title's IMDb id or the rating settings change, to reload the chips.
+    private var ratingsKey: String {
+        let p = model.preferences
+        return "\(item.imdbID ?? item.id)|\(p.ratingOrderFull.map(\.rawValue))|\(p.hiddenRatings.map(\.rawValue).sorted())|\(model.accountsRevision)"
     }
 
     private var seasonNumbers: [Int] {
@@ -423,6 +457,11 @@ struct TitleDetailView: View {
     @ViewBuilder
     private func episodeMenu(_ episode: Episode) -> some View {
         Button { openSources(for: episode) } label: { Label("Play", systemImage: "play") }
+        if model.preferences.playMode == .automatic {
+            Button {
+                sourceTarget = SourceTarget(item: item, season: episode.season, episode: episode.number, episodeTitle: episode.title)
+            } label: { Label("Choose Source…", systemImage: "list.bullet") }
+        }
         if let record = model.downloads.record(for: "\(item.id):\(episode.season):\(episode.number)") {
             Button {} label: { Label(record.state == .finished ? "Downloaded" : "Downloading", systemImage: "arrow.down.circle.fill") }
                 .disabled(true)
@@ -745,6 +784,50 @@ private struct WhereToWatchSection: View {
             Link(destination: link) { content }.buttonStyle(.plain)
         } else {
             content
+        }
+    }
+}
+
+/// The title's scores in the user's order: a small label over each value, Rotten Tomatoes and
+/// Metacritic tinted by how good the score is.
+private struct RatingsRow: View {
+    let ratings: [Rating]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            chips
+            ScrollView(.horizontal, showsIndicators: false) { chips }
+        }
+    }
+
+    private var chips: some View {
+        HStack(spacing: 18) {
+            ForEach(ratings) { rating in
+                VStack(spacing: 1) {
+                    HStack(spacing: 4) {
+                        if let tint = tint(rating) {
+                            Circle().fill(tint).frame(width: 7, height: 7)
+                        }
+                        Text(rating.display).font(.subheadline.weight(.bold)).monospacedDigit()
+                    }
+                    Text(rating.source.shortTitle).font(.caption2).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(rating.source.title): \(rating.display)")
+            }
+        }
+        .fixedSize()
+    }
+
+    private func tint(_ rating: Rating) -> Color? {
+        switch rating.source {
+        case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .metacriticUser:
+            switch rating.tier {
+            case .good: return .green
+            case .mixed: return .yellow
+            case .poor: return .red
+            }
+        default: return nil
         }
     }
 }

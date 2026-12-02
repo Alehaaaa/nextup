@@ -19,6 +19,10 @@ struct Preferences: Codable, Equatable {
     /// 0 = no limit, else `StreamQuality.rawValue`.
     var maxQuality = 0
     var cachedFirst = true
+    /// Codec, quality floor, HDR and size limits, applied everywhere sources are listed or picked.
+    var sourceFilters = SourceFilters()
+    /// What Play does: open the sources sheet, or start the best source straight away.
+    var playMode: PlayMode = .ask
 
     // Downloads
     var downloadMode: DownloadMode = .ask
@@ -48,6 +52,12 @@ struct Preferences: Codable, Equatable {
     /// How long each Stremio TV channel stays on one title.
     var channelSlotMinutes = 90
 
+    // Ratings
+    /// Rating sources in the user's order; sources missing here follow in the default order.
+    var ratingOrder: [RatingSource] = RatingSource.allCases
+    /// Rating sources switched off (stored this way so new sources start on).
+    var hiddenRatings: Set<RatingSource> = [.tmdb]
+
     // Collections (imported Nuvio / Flutter collection files)
     var collections: [HomeCollection] = []
 
@@ -67,6 +77,10 @@ struct Preferences: Codable, Equatable {
         hideLowQualitySources = try c.decodeIfPresent(Bool.self, forKey: .hideLowQualitySources) ?? d.hideLowQualitySources
         maxQuality = try c.decodeIfPresent(Int.self, forKey: .maxQuality) ?? d.maxQuality
         cachedFirst = try c.decodeIfPresent(Bool.self, forKey: .cachedFirst) ?? d.cachedFirst
+        sourceFilters = (try? c.decodeIfPresent(SourceFilters.self, forKey: .sourceFilters)) ?? d.sourceFilters
+        playMode = (try? c.decodeIfPresent(PlayMode.self, forKey: .playMode)) ?? d.playMode
+        ratingOrder = (try? c.decodeIfPresent([RatingSource].self, forKey: .ratingOrder)) ?? d.ratingOrder
+        hiddenRatings = (try? c.decodeIfPresent(Set<RatingSource>.self, forKey: .hiddenRatings)) ?? d.hiddenRatings
         downloadMode = try c.decodeIfPresent(DownloadMode.self, forKey: .downloadMode) ?? d.downloadMode
         seriesDownload = try c.decodeIfPresent(SeriesDownload.self, forKey: .seriesDownload) ?? d.seriesDownload
         nextEpisodeCount = try c.decodeIfPresent(Int.self, forKey: .nextEpisodeCount) ?? d.nextEpisodeCount
@@ -87,13 +101,10 @@ struct Preferences: Codable, Equatable {
     }
 
     /// Applies the source options: drops what should be hidden, then orders the rest.
-    func arrange(_ streams: [StremioStream], sort: SourceSort? = nil) -> [StremioStream] {
+    /// `filtered: false` keeps everything (the sources sheet's Show All) and only sorts.
+    func arrange(_ streams: [StremioStream], sort: SourceSort? = nil, filtered: Bool = true) -> [StremioStream] {
         let entries = streams.enumerated().map { (offset: $0.offset, stream: $0.element, traits: $0.element.traits) }
-        let kept = entries.filter { entry in
-            if hideLowQualitySources, entry.traits.isLowQualitySource { return false }
-            if maxQuality > 0, entry.traits.quality.rawValue > maxQuality { return false }
-            return true
-        }
+        let kept = filtered ? entries.filter { allows($0.traits) } : entries
         let order = sort ?? sourceSort
         return kept.sorted { a, b in
             if cachedFirst, order != .addon, (a.traits.cache == .cached) != (b.traits.cache == .cached) {
@@ -109,6 +120,105 @@ struct Preferences: Codable, Equatable {
             case .seeders: return (a.traits.seeders ?? -1) > (b.traits.seeders ?? -1)
             }
         }.map(\.stream)
+    }
+}
+
+extension Preferences {
+    /// The source filters plus the older quality cap and CAM toggle.
+    func allows(_ traits: StreamTraits) -> Bool {
+        if hideLowQualitySources, traits.isLowQualitySource { return false }
+        if maxQuality > 0, traits.quality.rawValue > maxQuality { return false }
+        return sourceFilters.allows(traits)
+    }
+
+    /// How many filters are narrowing the list, for badges.
+    var activeSourceFilterCount: Int {
+        sourceFilters.activeCount + (maxQuality > 0 ? 1 : 0)
+    }
+
+    var ratingOrderFull: [RatingSource] {
+        ratingOrder + RatingSource.allCases.filter { !ratingOrder.contains($0) }
+    }
+}
+
+/// Filters read off each release name, like the Flutter app's source filters.
+struct SourceFilters: Codable, Equatable {
+    /// Lowest quality to show (0 = any), `StreamQuality.rawValue`.
+    var minQuality = 0
+    /// Codecs to keep ("AVC", "HEVC", "AV1"); empty keeps all. Releases that name no codec are kept.
+    var codecs: Set<String> = []
+    var dynamicRange: DynamicRangeFilter = .any
+    /// Gigabytes, 0 = no limit.
+    var minSizeGB: Double = 0
+    var maxSizeGB: Double = 0
+    /// Without it, sources that don't state a size stay when size limits are set.
+    var hideUnknownSize = false
+
+    struct CodecChoice: Hashable, Identifiable { let id: String; let title: String }
+    static let codecChoices = [CodecChoice(id: "AVC", title: "H.264 (x264)"), CodecChoice(id: "HEVC", title: "H.265 (x265, HEVC)"),
+                               CodecChoice(id: "AV1", title: "AV1")]
+    static let sizeSteps: [Double] = [0.5, 1, 2, 3, 4, 6, 8, 10, 15, 20, 30, 40, 60, 80]
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = SourceFilters()
+        minQuality = (try? c.decodeIfPresent(Int.self, forKey: .minQuality)) ?? d.minQuality
+        codecs = (try? c.decodeIfPresent(Set<String>.self, forKey: .codecs)) ?? d.codecs
+        dynamicRange = (try? c.decodeIfPresent(DynamicRangeFilter.self, forKey: .dynamicRange)) ?? d.dynamicRange
+        minSizeGB = (try? c.decodeIfPresent(Double.self, forKey: .minSizeGB)) ?? d.minSizeGB
+        maxSizeGB = (try? c.decodeIfPresent(Double.self, forKey: .maxSizeGB)) ?? d.maxSizeGB
+        hideUnknownSize = (try? c.decodeIfPresent(Bool.self, forKey: .hideUnknownSize)) ?? d.hideUnknownSize
+    }
+
+    func allows(_ t: StreamTraits) -> Bool {
+        if minQuality > 0, t.quality != .unknown, t.quality.rawValue < minQuality { return false }
+        if !codecs.isEmpty, let codec = t.codec, !codecs.contains(codec) { return false }
+        switch dynamicRange {
+        case .any: break
+        case .sdrOnly: if !t.hdr.isEmpty { return false }
+        case .hdrOnly: if t.hdr.isEmpty { return false }
+        }
+        if minSizeGB > 0 || maxSizeGB > 0 {
+            guard let bytes = t.sizeBytes, bytes > 0 else { return !hideUnknownSize }
+            let gb = Double(bytes) / 1_073_741_824
+            if minSizeGB > 0, gb < minSizeGB { return false }
+            if maxSizeGB > 0, gb > maxSizeGB { return false }
+        }
+        return true
+    }
+
+    var activeCount: Int {
+        [minQuality > 0, !codecs.isEmpty, dynamicRange != .any, minSizeGB > 0 || maxSizeGB > 0].filter { $0 }.count
+    }
+
+    static func sizeLabel(_ gb: Double) -> String {
+        gb < 1 ? "\(Int(gb * 1000)) MB" : (gb == gb.rounded() ? "\(Int(gb)) GB" : String(format: "%.1f GB", gb))
+    }
+}
+
+enum DynamicRangeFilter: String, Codable, CaseIterable, Identifiable {
+    case any, sdrOnly, hdrOnly
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .any: return "SDR and HDR"
+        case .sdrOnly: return "SDR Only"
+        case .hdrOnly: return "HDR Only"
+        }
+    }
+}
+
+/// What Play does on a title page.
+enum PlayMode: String, Codable, CaseIterable, Identifiable {
+    case ask, automatic
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ask: return "Choose a Source"
+        case .automatic: return "Play Best Source"
+        }
     }
 }
 

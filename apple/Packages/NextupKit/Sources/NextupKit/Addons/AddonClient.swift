@@ -91,7 +91,9 @@ public struct AddonClient: Sendable {
         if skip > 0 { extras.append("skip=\(skip)") }
         let suffix = extras.isEmpty ? "" : "/" + extras.joined(separator: "&")
         let url = try URL.build("\(addon.baseURL)/catalog/\(catalog.type)/\(Self.pathEscape(catalog.id))\(suffix).json")
-        return (try await http.json(Response.self, "GET", url).metas ?? []).map { meta in
+        // Search answers are personal and short-lived; catalogs are cached for half an hour.
+        let age: TimeInterval? = (search?.isEmpty ?? true) ? 30 * 60 : nil
+        return (try await http.json(Response.self, "GET", url, cacheFor: age).metas ?? []).map { meta in
             var meta = meta
             meta.name = meta.name.cleanedText
             meta.description = meta.description?.cleanedText
@@ -104,7 +106,7 @@ public struct AddonClient: Sendable {
         struct Response: Decodable { let meta: StremioMetaDetail? }
         for addon in addons where addon.enabled && addon.manifest.supports("meta", type: type, id: id) {
             let url = try URL.build("\(addon.baseURL)/meta/\(type)/\(Self.pathEscape(id)).json")
-            if let meta = try? await http.json(Response.self, "GET", url).meta { return meta }
+            if let meta = try? await http.json(Response.self, "GET", url, cacheFor: 12 * 3600).meta { return meta }
         }
         return nil
     }

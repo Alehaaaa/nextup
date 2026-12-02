@@ -82,11 +82,25 @@ public struct HTTPClient: Sendable {
         _ url: URL,
         headers: [String: String] = [:],
         body: Body = .none,
-        decoder: JSONDecoder = JSONDecoder()
+        decoder: JSONDecoder = JSONDecoder(),
+        cacheFor maxAge: TimeInterval? = nil
     ) async throws -> T {
-        let (data, response) = try await self.data(method, url, headers: headers, body: body)
-        guard (200..<300).contains(response.statusCode) else {
-            throw HTTPError.status(response.statusCode, String(decoding: data, as: UTF8.self))
+        let data: Data
+        if let maxAge, method == "GET" {
+            // Only successful answers are cached; errors throw out of the fetch.
+            data = try await ResponseCache.shared.data(ResponseCache.key(url.absoluteString), maxAge: maxAge) { [self] in
+                let (data, response) = try await self.data(method, url, headers: headers, body: body)
+                guard (200..<300).contains(response.statusCode) else {
+                    throw HTTPError.status(response.statusCode, String(decoding: data, as: UTF8.self))
+                }
+                return data
+            }
+        } else {
+            let (fetched, response) = try await self.data(method, url, headers: headers, body: body)
+            guard (200..<300).contains(response.statusCode) else {
+                throw HTTPError.status(response.statusCode, String(decoding: fetched, as: UTF8.self))
+            }
+            data = fetched
         }
         do {
             do {
