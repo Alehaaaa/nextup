@@ -92,54 +92,34 @@ final class MPVSession {
 
     // MARK: Controls (on the TV while AirPlay plays there)
 
-    var position: Double {
+    /// The TV, while AirPlay plays the video there.
+    private var tv: AirPlayHandoff? {
         #if os(iOS)
-        if airPlay.isActive { return airPlay.position }
+        airPlay.isActive ? airPlay : nil
+        #else
+        nil
         #endif
-        return player.position
     }
 
-    var duration: Double {
-        #if os(iOS)
-        if airPlay.isActive { return airPlay.duration }
-        #endif
-        return player.duration
-    }
-
-    var isPaused: Bool {
-        #if os(iOS)
-        if airPlay.isActive { return airPlay.isPaused }
-        #endif
-        return player.isPaused
-    }
+    var position: Double { tv?.position ?? player.position }
+    var duration: Double { tv?.duration ?? player.duration }
+    var isPaused: Bool { tv?.isPaused ?? player.isPaused }
 
     func togglePause() {
-        #if os(iOS)
-        if airPlay.isActive { airPlay.togglePause(); showControls(); return }
-        #endif
-        player.togglePause()
+        if let tv { tv.togglePause() } else { player.togglePause() }
         showControls()
     }
 
     func play() {
-        #if os(iOS)
-        if airPlay.isActive { if airPlay.isPaused { airPlay.togglePause() }; return }
-        #endif
-        player.play()
+        if let tv { if tv.isPaused { tv.togglePause() } } else { player.play() }
     }
 
     func pause() {
-        #if os(iOS)
-        if airPlay.isActive { if !airPlay.isPaused { airPlay.togglePause() }; return }
-        #endif
-        player.pause()
+        if let tv { if !tv.isPaused { tv.togglePause() } } else { player.pause() }
     }
 
     func seek(to seconds: Double) {
-        #if os(iOS)
-        if airPlay.isActive { airPlay.seek(to: seconds); return }
-        #endif
-        player.seek(to: seconds)
+        if let tv { tv.seek(to: seconds) } else { player.seek(to: seconds) }
     }
 
     func skip(_ seconds: Double) {

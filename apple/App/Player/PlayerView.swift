@@ -52,8 +52,6 @@ enum NativePlayer {
         // Controls float over video, so they always use the dark look, even when the app is in light mode.
         host.overrideUserInterfaceStyle = .dark
         host.view.backgroundColor = .black
-        // Dark glass and menus over the video, whatever the app's appearance.
-        host.overrideUserInterfaceStyle = .dark
 
         let pip = session.pictureInPicture
         pip.onStart = { [weak host] in
