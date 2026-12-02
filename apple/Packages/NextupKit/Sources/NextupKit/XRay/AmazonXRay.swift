@@ -83,33 +83,76 @@ public actor AmazonXRayClient {
         return title
     }
 
-    /// Best-effort X-Ray for a title, resolving its Amazon ASIN first when one isn't known.
+    /// Best-effort X-Ray for a movie, resolving its Amazon ASIN first when one isn't known.
     public func liveTitle(imdbID: String?, asin known: String?, title: String, year: Int?) async -> XRayTitle? {
         guard activeSession != nil else { return nil }
         var asin = known
         if asin == nil { asin = await resolveASIN(title: title, year: year) }
-        guard let asin else { return nil }
+        guard let asin else { Log.error("Amazon X-Ray: no ASIN for \(title)", "xray"); return nil }
         return await xray(asin: asin, imdbID: imdbID, title: title)
+    }
+
+    /// Best-effort X-Ray for one episode: finds the show, then that episode's Amazon id, then its X-Ray.
+    public func liveEpisode(imdbID: String?, show: String, season: Int, episode: Int) async -> XRayTitle? {
+        guard activeSession != nil else { Log.info("Amazon X-Ray: signed out, skipping \(show)", "xray"); return nil }
+        Log.info("Amazon X-Ray: looking up \(show) S\(season)E\(episode)", "xray")
+        guard let series = await resolveASIN(title: show, year: nil) else {
+            Log.error("Amazon X-Ray: no series match for \(show)", "xray"); return nil
+        }
+        Log.info("Amazon X-Ray: series \(show) -> \(series), finding episode", "xray")
+        guard let episodeASIN = await episodeASIN(series: series, season: season, episode: episode) else {
+            Log.error("Amazon X-Ray: no episode id for \(show) S\(season)E\(episode) (series \(series))", "xray"); return nil
+        }
+        Log.info("Amazon X-Ray: \(show) S\(season)E\(episode) -> \(episodeASIN), fetching X-Ray", "xray")
+        return await xray(asin: episodeASIN, imdbID: imdbID, title: show)
     }
 
     /// Finds an Amazon ASIN for a title by searching the signed-in account's Prime Video catalogue.
     /// Scraped from the search page, so best-effort; nil when nothing clearly matches.
     public func resolveASIN(title: String, year: Int?) async -> String? {
-        guard let session = activeSession, !title.isEmpty else { return nil }
-        let query: [String: String?] = ["k": title, "i": "instant-video"]
-        guard let url = try? URL.build("https://www.amazon.com/s", query: query),
-              let result = try? await http.data("GET", url, headers: [
-                  "Cookie": session.cookie,
-                  "Accept": "text/html",
-                  "Accept-Language": "en-US,en;q=0.9",
-              ], timeout: 20), result.1.statusCode == 200,
-              let html = String(data: result.0, encoding: .utf8) else { return nil }
-        // Each result row carries data-asin="B0..."; take the first that looks like a video ASIN.
-        let pattern = #/data-asin="(B0[A-Z0-9]{8})"/#
-        for match in html.matches(of: pattern) {
-            return String(match.output.1)
+        guard !title.isEmpty else { return nil }
+        guard let html = await fetchHTML("https://www.amazon.com/s", query: ["k": title, "i": "instant-video"]) else {
+            Log.error("Amazon X-Ray: search for \(title) could not be fetched", "xray"); return nil
+        }
+        // A result links to /gp/video/detail/<ASIN>; fall back to the first data-asin.
+        if let m = html.firstMatch(of: #/\/gp\/video\/detail\/(B0[A-Z0-9]{8})/#) { return String(m.output.1) }
+        if let m = html.firstMatch(of: #/data-asin="(B0[A-Z0-9]{8})"/#) { return String(m.output.1) }
+        Log.error("Amazon X-Ray: search for \(title) matched no ASIN", "xray")
+        return nil
+    }
+
+    /// The Amazon id of one episode, read from the series' detail page. The page's JSON tags each
+    /// title with `titleID`, `titleType`, `seasonNumber` and `episodeNumber`; we take the episode
+    /// whose numbers match. Best-effort — nil when the season isn't the one the page loaded.
+    public func episodeASIN(series: String, season: Int, episode: Int) async -> String? {
+        guard let html = await fetchHTML("https://www.amazon.com/gp/video/detail/\(series)", query: [:]) else { return nil }
+        for m in html.matches(of: #/"titleID":"(B0[A-Z0-9]{8})"/#) {
+            let asin = String(m.output.1)
+            // Look at the JSON around this id for its episode and season numbers.
+            let range = m.range
+            let lower = html.index(range.lowerBound, offsetBy: -600, limitedBy: html.startIndex) ?? html.startIndex
+            let upper = html.index(range.upperBound, offsetBy: 600, limitedBy: html.endIndex) ?? html.endIndex
+            let window = String(html[lower..<upper])
+            guard number(of: "episodeNumber", in: window) == episode else { continue }
+            if let se = number(of: "seasonNumber", in: window), se != season { continue }
+            return asin  // first match in document order
         }
         return nil
+    }
+
+    private func number(of key: String, in text: String) -> Int? {
+        guard let m = try? Regex("\"\(key)\":([0-9]+)").firstMatch(in: text) else { return nil }
+        return Int(text[m.range].split(separator: ":").last.map(String.init) ?? "")
+    }
+
+    private func fetchHTML(_ base: String, query: [String: String?]) async -> String? {
+        guard let session = activeSession, let url = try? URL.build(base, query: query),
+              let result = try? await http.data("GET", url, headers: [
+                  "Cookie": session.cookie,
+                  "Accept": "text/html,application/xhtml+xml",
+                  "Accept-Language": "en-US,en;q=0.9",
+              ], timeout: 20), result.1.statusCode == 200 else { return nil }
+        return String(data: result.0, encoding: .utf8)
     }
 
     private func fetchXRayPage(asin: String, session: AmazonSession) async -> [String: JSONValue]? {

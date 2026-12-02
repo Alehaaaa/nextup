@@ -60,8 +60,15 @@ final class XRayController {
     private func loadAmazonLive(_ request: PlaybackRequest, model: AppModel) async {
         guard model.preferences.showXRay, AmazonXRayClient.shared.isSignedIn(model.secrets) else { return }
         let item = request.item
-        let live = await AmazonXRayClient.shared.liveTitle(imdbID: item.imdbID, asin: title?.asin,
-                                                           title: request.displayTitle, year: item.year)
+        let live: XRayTitle?
+        if item.kind == .series, let season = request.season, let episode = request.episode {
+            // Episodes aren't in the dataset; resolve the show, then this episode, on Amazon.
+            live = await AmazonXRayClient.shared.liveEpisode(imdbID: item.imdbID, show: item.title,
+                                                             season: season, episode: episode)
+        } else {
+            live = await AmazonXRayClient.shared.liveTitle(imdbID: item.imdbID, asin: title?.asin,
+                                                           title: item.title, year: item.year)
+        }
         guard let live, !live.scenes.isEmpty else { return }
         title = live
         self.live = true
