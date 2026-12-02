@@ -39,8 +39,8 @@ struct HomeView: View {
         .rootTitle(hidden: true)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink { ReelsView() } label: {
-                    Label("Reels", systemImage: "play.rectangle.on.rectangle")
+                NavigationLink { WatchHubView() } label: {
+                    Label("Watch", systemImage: "play.tv")
                 }
             }
             SettingsToolbarItem()

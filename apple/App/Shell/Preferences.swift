@@ -40,6 +40,12 @@ struct Preferences: Codable, Equatable {
     var landscapeCards = true
     var hideCardTitles = false
 
+    // Watch
+    var iptvPlaylists: [IPTVPlaylist] = []
+    var keywordChannels: [KeywordChannel] = []
+    /// How long each Stremio TV channel stays on one title.
+    var channelSlotMinutes = 90
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -68,6 +74,9 @@ struct Preferences: Codable, Equatable {
         mergeContinueWatching = try c.decodeIfPresent(Bool.self, forKey: .mergeContinueWatching) ?? d.mergeContinueWatching
         landscapeCards = try c.decodeIfPresent(Bool.self, forKey: .landscapeCards) ?? d.landscapeCards
         hideCardTitles = try c.decodeIfPresent(Bool.self, forKey: .hideCardTitles) ?? d.hideCardTitles
+        iptvPlaylists = try c.decodeIfPresent([IPTVPlaylist].self, forKey: .iptvPlaylists) ?? d.iptvPlaylists
+        keywordChannels = try c.decodeIfPresent([KeywordChannel].self, forKey: .keywordChannels) ?? d.keywordChannels
+        channelSlotMinutes = try c.decodeIfPresent(Int.self, forKey: .channelSlotMinutes) ?? d.channelSlotMinutes
     }
 
     /// Applies the source options: drops what should be hidden, then orders the rest.

@@ -370,6 +370,20 @@ final class AppModel {
         return nil
     }
 
+    /// Any aired episode of a show, for channels that land on a series.
+    func randomEpisode(of item: MediaItem) async -> Episode? {
+        if let imdb = item.imdbID, let meta = try? await addonClient.meta(from: addons, type: "series", id: imdb) {
+            let aired = meta.episodes.filter { $0.season > 0 }
+            if let pick = aired.randomElement() { return pick }
+        }
+        if let tmdbID = item.tmdbID, tmdb.isConfigured,
+           let detail = try? await tmdb.detail(kind: .series, tmdbID: tmdbID),
+           let season = detail.seasons.filter({ $0.number > 0 }).randomElement() {
+            return await episodes(of: item, season: season.number)?.randomElement()
+        }
+        return nil
+    }
+
     private func episodes(of item: MediaItem, season: Int) async -> [Episode]? {
         if let tmdbID = item.tmdbID, tmdb.isConfigured {
             return try? await tmdb.season(tmdbID: tmdbID, number: season)

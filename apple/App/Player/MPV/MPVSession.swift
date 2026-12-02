@@ -285,7 +285,8 @@ final class MPVSession {
     }
 
     private func scrobble(_ action: TraktClient.ScrobbleAction, progress override: Double? = nil) {
-        guard model.trakt.isSignedIn else { return }
+        // Live channels and unmatched cloud files have no ids Trakt could know them by.
+        guard model.trakt.isSignedIn, request.item.imdbID != nil || request.item.tmdbID != nil else { return }
         let trakt = model.trakt
         let item = request.item
         let episode = request.season.flatMap { s in request.episode.map { (season: s, number: $0) } }
