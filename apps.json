@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/affc41b4f6f22c4601069a1e9b5f16b0cfd3e137/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/9abd17bfa9d98033eb0c7025840517e24e5b4622/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,18 +16,18 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/affc41b4f6f22c4601069a1e9b5f16b0cfd3e137/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/9abd17bfa9d98033eb0c7025840517e24e5b4622/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
         {
-          "version": "0.1.48",
+          "version": "0.1.44",
           "buildVersion": "202612021451",
-          "date": "2026-12-02T14:56:59Z",
-          "localizedDescription": "What's new:\n• Cloud: list AllDebrid magnets through v4.1 magnet/status (v4 was discontinued) (affc41b4)\n• Player: side swipes for brightness and volume, swipe to seek; tidy the mpv code into focused files (4f1a4326)\n• Player: picture the right way up and in colour (no flip into pixel buffers, packed 4:2:2 from VideoToolbox) (9abd17bf)\n• X-Ray: fix async call in autoclosure for Amazon ASIN resolution (497556ce)\n• X-Ray: optional live Amazon X-Ray from the viewer's own account (beta) (da709104)\n\nBuild 202612021451 from swift@affc41b\nhttps://github.com/Alehaaaa/nextup/compare/161afff...affc41b",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-48-affc41b/nextup-native-ios-48-affc41b.ipa",
-          "size": 16105124,
+          "date": "2026-12-02T14:59:01Z",
+          "localizedDescription": "What's new:\n• Player: picture the right way up and in colour (no flip into pixel buffers, packed 4:2:2 from VideoToolbox) (9abd17bf)\n• X-Ray: fix async call in autoclosure for Amazon ASIN resolution (497556ce)\n• X-Ray: optional live Amazon X-Ray from the viewer's own account (beta) (da709104)\n\nBuild 202612021451 from swift@9abd17b\nhttps://github.com/Alehaaaa/nextup/compare/161afff...9abd17b",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-44-9abd17b/nextup-native-ios-44-9abd17b.ipa",
+          "size": 16085991,
           "minOSVersion": "26.0"
         },
         {
