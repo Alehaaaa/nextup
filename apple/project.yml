@@ -11,6 +11,10 @@ options:
 packages:
   NextupKit:
     path: Packages/NextupKit
+  # libmpv for files Apple's player can't open (MKV, DTS, ASS…). LGPL build.
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    from: 0.39.0
 
 settings:
   base:
@@ -30,6 +34,8 @@ targetTemplates:
       - path: App
     dependencies:
       - package: NextupKit
+      - package: MPVKit
+        product: MPVKit
     settings:
       base:
         PRODUCT_NAME: Nextup

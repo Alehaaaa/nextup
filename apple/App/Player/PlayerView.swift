@@ -547,6 +547,10 @@ struct PlaybackFailure: Identifiable {
 @MainActor
 enum NativePlayer {
     static func present(_ request: PlaybackRequest, model: AppModel) {
+        if PlayerEngine.needsMPV(request.url) {
+            presentMPV(request, model: model)
+            return
+        }
         let controller = PlayerController(request: request, model: model)
         let viewController = NativePlayerViewController()
         viewController.controller = controller  // set before the view loads so the overlay can attach
@@ -554,12 +558,24 @@ enum NativePlayer {
         viewController.allowsPictureInPicturePlayback = true
         viewController.canStartPictureInPictureAutomaticallyFromInline = true
         viewController.modalPresentationStyle = .fullScreen
+        // Whatever Apple's player can't open goes to mpv, which reads almost anything.
         controller.onFailure = { [weak viewController] message in
+            Log.info("System player failed; trying mpv", "player")
             viewController?.dismiss(animated: true) {
-                model.playbackFailure = PlaybackFailure(request: request, message: message)
+                presentMPV(request, model: model)
             }
         }
         topViewController()?.present(viewController, animated: true)
+    }
+
+    static func presentMPV(_ request: PlaybackRequest, model: AppModel) {
+        var host: UIViewController?
+        let screen = MPVPlayerScreen(request: request, model: model) { host?.dismiss(animated: true) }
+        let controller = UIHostingController(rootView: screen)
+        controller.modalPresentationStyle = .fullScreen
+        controller.view.backgroundColor = .black
+        host = controller
+        topViewController()?.present(controller, animated: true)
     }
 
     private static func topViewController() -> UIViewController? {
@@ -706,7 +722,19 @@ struct PlayerView: View {
     @State private var controller: PlayerController?
     @State private var failure: String?
 
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var useMPV = false
+
     var body: some View {
+        if useMPV || PlayerEngine.needsMPV(request.url) {
+            MPVPlayerScreen(request: request, model: model) { dismissWindow() }
+                .navigationTitle(request.displayTitle)
+        } else {
+            systemPlayer
+        }
+    }
+
+    private var systemPlayer: some View {
         Group {
             if let controller {
                 SystemPlayerView(player: controller.player)
@@ -727,7 +755,10 @@ struct PlayerView: View {
         .onAppear {
             guard controller == nil else { return }
             let controller = PlayerController(request: request, model: model)
-            controller.onFailure = { failure = $0 }
+            controller.onFailure = { _ in
+                controller.stop()
+                useMPV = true
+            }
             self.controller = controller
         }
         .onDisappear { controller?.stop() }

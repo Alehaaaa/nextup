@@ -1,0 +1,241 @@
+import Foundation
+import Observation
+import QuartzCore
+import Libmpv
+import NextupKit
+
+/// libmpv (through MPVKit), for files Apple's player can't open: MKV, HEVC in MKV, DTS, ASS
+/// subtitles and the rest. It draws into a `CAMetalLayer` through MoltenVK.
+///
+/// State is read by polling on the main thread four times a second, which keeps the C callbacks
+/// out of Swift concurrency.
+@MainActor
+@Observable
+final class MPVPlayer {
+    struct Track: Identifiable, Hashable {
+        enum Kind: String { case audio, sub, video }
+        var id: Int
+        var kind: Kind
+        var title: String
+        var selected: Bool
+    }
+
+    struct Chapter: Identifiable, Hashable {
+        var title: String
+        var time: Double
+        var id: Double { time }
+    }
+
+    private(set) var position: Double = 0
+    private(set) var duration: Double = 0
+    private(set) var isPaused = false
+    private(set) var isBuffering = true
+    private(set) var isLoaded = false
+    private(set) var reachedEnd = false
+    private(set) var failure: String?
+    private(set) var tracks: [Track] = []
+    private(set) var chapters: [Chapter] = []
+    private(set) var speed: Double = 1
+
+    let layer = MPVMetalLayer()
+    @ObservationIgnored private var handle: OpaquePointer?
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var startAt: Double = 0
+
+    init() {
+        guard let mpv = mpv_create() else {
+            failure = "The player engine could not start."
+            return
+        }
+        handle = mpv
+        var layerRef = layer
+        _ = mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &layerRef)
+        set("vo", "gpu-next")
+        set("gpu-api", "vulkan")
+        set("hwdec", "videotoolbox")
+        set("video-rotate", "no")
+        set("keep-open", "yes")
+        set("cache", "yes")
+        set("demuxer-max-bytes", "150MiB")
+        set("demuxer-readahead-secs", "30")
+        set("subs-match-os-language", "yes")
+        set("subs-fallback", "yes")
+        set("user-agent", "Nextup/1.0")
+        _ = mpv_request_log_messages(mpv, "error")
+        if mpv_initialize(mpv) < 0 {
+            failure = "The player engine could not start."
+            Log.error("mpv_initialize failed", "mpv")
+        }
+    }
+
+    func load(_ url: URL, startAt seconds: Double) {
+        startAt = seconds
+        Log.info("mpv load \(Log.redact(url)) at \(Int(seconds)) s", "mpv")
+        var options: [String] = []
+        if seconds > 5 { options.append("start=\(Int(seconds))") }
+        command("loadfile", url.isFileURL ? url.path : url.absoluteString, "replace", "-1", options.joined(separator: ","))
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poll() }
+        }
+    }
+
+    // MARK: Controls
+
+    func togglePause() { setFlag("pause", !isPaused); isPaused.toggle() }
+    func play() { setFlag("pause", false); isPaused = false }
+    func pause() { setFlag("pause", true); isPaused = true }
+
+    func seek(to seconds: Double) {
+        command("seek", String(format: "%.2f", max(0, seconds)), "absolute")
+        position = seconds
+    }
+
+    func skip(_ seconds: Double) { seek(to: position + seconds) }
+
+    func setSpeed(_ value: Double) {
+        set("speed", String(value))
+        speed = value
+    }
+
+    func select(_ track: Track?, kind: Track.Kind) {
+        let property = kind == .audio ? "aid" : "sid"
+        if let track { set(property, String(track.id)) } else { set(property, "no") }
+        readTracks()
+    }
+
+    /// Adds a downloaded subtitle file (mpv fetches the URL itself) and shows it.
+    func addSubtitle(_ url: URL, title: String, language: String) {
+        command("sub-add", url.absoluteString, "select", title, language)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.readTracks() }
+    }
+
+    /// Positive values show subtitles later.
+    func setSubtitleDelay(_ seconds: Double) { set("sub-delay", String(format: "%.2f", seconds)) }
+
+    func shutdown() {
+        timer?.invalidate()
+        timer = nil
+        guard let mpv = handle else { return }
+        handle = nil
+        command(on: mpv, "quit")
+        mpv_terminate_destroy(mpv)
+    }
+
+    // MARK: State
+
+    private func poll() {
+        guard let mpv = handle else { return }
+        while let event = mpv_wait_event(mpv, 0), event.pointee.event_id != MPV_EVENT_NONE {
+            switch event.pointee.event_id {
+            case MPV_EVENT_FILE_LOADED:
+                isLoaded = true
+                readTracks()
+                readChapters()
+                Log.info("mpv loaded · \(Int(double("duration") ?? 0)) s · \(tracks.filter { $0.kind != .video }.count) audio/subtitle tracks", "mpv")
+            case MPV_EVENT_END_FILE:
+                if let data = event.pointee.data {
+                    let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
+                    if end.reason == MPV_END_FILE_REASON_ERROR {
+                        let message = String(cString: mpv_error_string(end.error))
+                        failure = "This file could not be played (\(message))."
+                        Log.error("mpv end with error: \(message)", "mpv")
+                    }
+                }
+            case MPV_EVENT_LOG_MESSAGE:
+                if let data = event.pointee.data {
+                    let msg = data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
+                    let text = String(cString: msg.text).trimmingCharacters(in: .whitespacesAndNewlines)
+                    // Messages can hold the stream URL; drop anything that looks like one.
+                    if !text.contains("://") { Log.error("mpv \(String(cString: msg.prefix)): \(text)", "mpv") }
+                }
+            default:
+                break
+            }
+        }
+        position = double("time-pos") ?? position
+        duration = double("duration") ?? duration
+        isPaused = flag("pause") ?? isPaused
+        isBuffering = (flag("paused-for-cache") ?? false) || (!isLoaded && failure == nil)
+        reachedEnd = flag("eof-reached") ?? false
+    }
+
+    private func readTracks() {
+        let count = Int(double("track-list/count") ?? 0)
+        var found: [Track] = []
+        for index in 0..<count {
+            guard let type = string("track-list/\(index)/type"), let kind = Track.Kind(rawValue: type),
+                  let id = Int(string("track-list/\(index)/id") ?? "") else { continue }
+            let language = string("track-list/\(index)/lang").map(SubtitleTrack.languageName)
+            let title = string("track-list/\(index)/title")
+            let codec = string("track-list/\(index)/codec")?.uppercased()
+            let name = [language, title, codec].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            found.append(Track(id: id, kind: kind, title: name.isEmpty ? "Track \(id)" : name,
+                               selected: flag("track-list/\(index)/selected") ?? false))
+        }
+        tracks = found
+    }
+
+    private func readChapters() {
+        let count = Int(double("chapter-list/count") ?? 0)
+        chapters = (0..<count).compactMap { index in
+            guard let time = double("chapter-list/\(index)/time") else { return nil }
+            return Chapter(title: string("chapter-list/\(index)/title") ?? "Chapter \(index + 1)", time: time)
+        }
+    }
+
+    // MARK: libmpv plumbing
+
+    private func set(_ name: String, _ value: String) {
+        guard let mpv = handle else { return }
+        _ = mpv_set_option_string(mpv, name, value)
+    }
+
+    private func setFlag(_ name: String, _ value: Bool) {
+        guard let mpv = handle else { return }
+        var flag: Int32 = value ? 1 : 0
+        _ = mpv_set_property(mpv, name, MPV_FORMAT_FLAG, &flag)
+    }
+
+    private func double(_ name: String) -> Double? {
+        guard let mpv = handle else { return nil }
+        var value = 0.0
+        return mpv_get_property(mpv, name, MPV_FORMAT_DOUBLE, &value) >= 0 ? value : nil
+    }
+
+    private func flag(_ name: String) -> Bool? {
+        guard let mpv = handle else { return nil }
+        var value: Int32 = 0
+        return mpv_get_property(mpv, name, MPV_FORMAT_FLAG, &value) >= 0 ? value != 0 : nil
+    }
+
+    private func string(_ name: String) -> String? {
+        guard let mpv = handle, let raw = mpv_get_property_string(mpv, name) else { return nil }
+        defer { mpv_free(raw) }
+        return String(cString: raw)
+    }
+
+    private func command(_ args: String...) {
+        guard let mpv = handle else { return }
+        command(on: mpv, args)
+    }
+
+    private func command(on mpv: OpaquePointer, _ args: String...) { command(on: mpv, args) }
+
+    private func command(on mpv: OpaquePointer, _ args: [String]) {
+        var pointers: [UnsafePointer<CChar>?] = args.map { UnsafePointer(strdup($0)) }
+        pointers.append(nil)
+        defer { pointers.forEach { $0.map { free(UnsafeMutablePointer(mutating: $0)) } } }
+        let result = mpv_command(mpv, &pointers)
+        if result < 0 { Log.error("mpv \(args.first ?? "") failed: \(String(cString: mpv_error_string(result)))", "mpv") }
+    }
+}
+
+/// MoltenVK sometimes asks for a 1×1 drawable while the view is being laid out; ignoring that
+/// avoids a black frame (the same workaround as MPVKit's sample app).
+final class MPVMetalLayer: CAMetalLayer {
+    override var drawableSize: CGSize {
+        get { super.drawableSize }
+        set { if newValue.width > 1 && newValue.height > 1 { super.drawableSize = newValue } }
+    }
+}
