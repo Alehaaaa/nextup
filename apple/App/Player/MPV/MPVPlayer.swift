@@ -115,7 +115,12 @@ final class MPVPlayer {
     }
     #endif
 
-    func load(_ url: URL, startAt seconds: Double) {
+    /// Added with `audio-add` once the file is open: mpv's per-file option lists split on ":",
+    /// which a URL contains.
+    @ObservationIgnored private var pendingAudio: URL?
+
+    func load(_ url: URL, startAt seconds: Double, audio: URL? = nil) {
+        pendingAudio = audio
         Log.info("mpv load \(Log.redact(url)) at \(Int(seconds)) s", "mpv")
         isLoaded = false
         isBuffering = true
@@ -236,6 +241,10 @@ final class MPVPlayer {
             switch event.pointee.event_id {
             case MPV_EVENT_FILE_LOADED:
                 isLoaded = true
+                if let audio = pendingAudio {
+                    pendingAudio = nil
+                    command("audio-add", audio.absoluteString, "select")
+                }
                 readTracks()
                 readChapters()
                 Log.info("mpv loaded · \(Int(double("duration") ?? 0)) s · \(string("video-codec") ?? "-") · \(tracks.filter { $0.kind != .video }.count) audio/subtitle tracks", "mpv")

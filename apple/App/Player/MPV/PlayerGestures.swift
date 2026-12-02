@@ -9,7 +9,9 @@ import MediaPlayer
 /// - tap shows or hides the controls;
 /// - swipe up or down on the left third for screen brightness, on the right third for the device volume
 ///   (the middle third ignores vertical swipes);
-/// - swipe left or right to seek (up to two minutes across the screen), applied on release.
+/// - swipe left or right to seek (up to two minutes across the screen), applied on release;
+/// - double-tap the left or right third to go back or forward 10 seconds (taps in a row add up);
+/// - press and hold to play at 2× until you let go.
 /// Swipes that start within 24 points of a side edge are left to the system.
 struct PlayerGestures: View {
     let session: MPVSession
@@ -21,12 +23,26 @@ struct PlayerGestures: View {
     @State private var value = 0.0
     @State private var ignored = false
     @State private var hideTask: Task<Void, Never>?
+    /// Double-tap skips and the 2× hold, shown as a small badge on that side.
+    @State private var flash: Flash?
+    @State private var flashTask: Task<Void, Never>?
+    @State private var speedBeforeHold: Double?
+
+    enum Flash: Equatable { case skip(Int), speed }
 
     var body: some View {
         GeometryReader { geometry in
             Color.clear
                 .contentShape(Rectangle())
+                .onTapGesture(count: 2, coordinateSpace: .local) { location in
+                    doubleTap(at: location, width: geometry.size.width)
+                }
                 .onTapGesture { session.toggleControls() }
+                .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 12) {
+                    startHold()
+                } onPressingChanged: { pressing in
+                    if !pressing { endHold() }
+                }
                 #if os(iOS)
                 .gesture(DragGesture(minimumDistance: 12)
                     .onChanged { changed($0, in: geometry.size) }
@@ -37,7 +53,79 @@ struct PlayerGestures: View {
         .overlay(alignment: .top) {
             if let mode { hud(mode).padding(.top, 72).transition(.opacity) }
         }
+        .overlay(alignment: flashAlignment) {
+            if let flash { flashBadge(flash).padding(48).transition(.opacity.combined(with: .scale(scale: 0.9))) }
+        }
         .animation(.easeOut(duration: 0.2), value: mode)
+        .animation(.easeOut(duration: 0.15), value: flash)
+    }
+
+    // MARK: Double tap and hold
+
+    private func doubleTap(at location: CGPoint, width: CGFloat) {
+        let step: Int
+        if location.x < width / 3 { step = -10 } else if location.x > width * 2 / 3 { step = 10 } else {
+            session.togglePause()
+            return
+        }
+        session.skip(Double(step))
+        // Taps in a row on the same side add up: 10, 20, 30 seconds…
+        if case .skip(let total) = flash, total.signum() == step.signum() {
+            show(.skip(total + step), for: 0.8)
+        } else {
+            show(.skip(step), for: 0.8)
+        }
+    }
+
+    private func startHold() {
+        guard speedBeforeHold == nil else { return }
+        speedBeforeHold = session.player.speed
+        session.player.setSpeed(2)
+        flashTask?.cancel()
+        flash = .speed
+    }
+
+    private func endHold() {
+        guard let before = speedBeforeHold else { return }
+        speedBeforeHold = nil
+        session.player.setSpeed(before)
+        if flash == .speed { flash = nil }
+    }
+
+    private func show(_ value: Flash, for seconds: Double) {
+        flash = value
+        flashTask?.cancel()
+        flashTask = Task {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            flash = nil
+        }
+    }
+
+    private var flashAlignment: Alignment {
+        switch flash {
+        case .skip(let total): return total < 0 ? .leading : .trailing
+        default: return .top
+        }
+    }
+
+    private func flashBadge(_ value: Flash) -> some View {
+        HStack(spacing: 8) {
+            switch value {
+            case .skip(let total):
+                Image(systemName: total < 0 ? "gobackward" : "goforward")
+                Text("\(abs(total)) s").monospacedDigit()
+            case .speed:
+                Image(systemName: "forward.fill")
+                Text("2×")
+            }
+        }
+        .font(.headline)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+        .allowsHitTesting(false)
     }
 
     // MARK: Gesture

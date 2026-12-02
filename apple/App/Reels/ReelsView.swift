@@ -97,10 +97,10 @@ final class ReelsFeed {
     private func resolve(_ reel: Reel) async {
         guard assets[reel.clipKey] == nil, !failed.contains(reel.clipKey), resolving.insert(reel.clipKey).inserted else { return }
         defer { resolving.remove(reel.clipKey) }
-        // YouTube through YouTubeKit (HD video and audio joined), else IMDb's trailer file, else
-        // the page shows YouTube's embedded player.
-        if let asset = await YouTubePlayback.asset(videoID: reel.clipKey) {
-            assets[reel.clipKey] = asset
+        // YouTube's single muxed file through YouTubeKit (what the original app plays on iOS: one
+        // file pages smoothly and starts at once), else IMDb's trailer file.
+        if let muxed = await YouTubePlayback.source(videoID: reel.clipKey)?.muxed {
+            assets[reel.clipKey] = AVURLAsset(url: muxed)
         } else if let imdb = reel.item.imdbID, let stream = await IMDbTrailer.resolve(imdbID: imdb) {
             assets[reel.clipKey] = AVURLAsset(url: stream.url)
         } else {
@@ -166,6 +166,7 @@ private struct ReelPage: View {
     let isCurrent: Bool
     @State private var player: AVPlayer?
     @State private var paused = false
+    @State private var boosted = false
     @State private var looper: NSObjectProtocol?
 
     var body: some View {
@@ -176,17 +177,36 @@ private struct ReelPage: View {
                 PlayerLayer(player: player)
                     .contentShape(Rectangle())
                     .onTapGesture { togglePause() }
+                    // Press and hold for 2×, as in the main player.
+                    .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 12) {
+                        guard !paused else { return }
+                        player.rate = 2
+                        boosted = true
+                    } onPressingChanged: { pressing in
+                        if !pressing, boosted {
+                            boosted = false
+                            if !paused { player.rate = 1 }
+                        }
+                    }
             }
             if paused {
                 Image(systemName: "play.fill").font(.system(size: 56)).foregroundStyle(.white.opacity(0.85))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             }
-            if failed && isCurrent {
-                // YouTube's embedded player when no stream could be opened directly.
-                YouTubeEmbedView(videoID: reel.clipKey)
-                    .aspectRatio(16 / 9, contentMode: .fit)
+            if failed {
+                Label("This clip isn't available.", systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if boosted {
+                Label("2×", systemImage: "forward.fill")
+                    .font(.headline).foregroundStyle(.white)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 70)
+                    .allowsHitTesting(false)
             }
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)

@@ -436,8 +436,13 @@ struct PlaybackRequest: Codable, Hashable, Identifiable {
     var episode: Int?
     var episodeTitle: String?
     var sourceLabel: String?
+    /// A separate audio stream to play with `url` (YouTube serves HD video without sound).
+    var audioURL: URL? = nil
+    /// A trailer or clip: no resume, progress, Trakt, subtitles or Up Next.
+    var clip: Bool? = nil
 
     var id: String { url.absoluteString }
+    var isClip: Bool { clip ?? false }
 
     var displayTitle: String {
         guard let season, let episode else { return item.title }

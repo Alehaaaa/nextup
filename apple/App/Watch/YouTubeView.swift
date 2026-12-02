@@ -9,7 +9,7 @@ struct YouTubeView: View {
     @State private var searching = false
     @State private var failure: String?
     @State private var opening: String?
-    @State private var playing: InAppVideo?
+    @Environment(\.play) private var play
 
     private var columns: [GridItem] { [GridItem(.adaptive(minimum: 280, maximum: 420), spacing: 16)] }
 
@@ -46,7 +46,6 @@ struct YouTubeView: View {
             query = lastQuery
             await search(lastQuery)
         }
-        .inAppVideo($playing)
         .alert("Couldn't Play Video", isPresented: Binding(get: { failure != nil && !videos.isEmpty }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -61,6 +60,7 @@ struct YouTubeView: View {
         defer { searching = false }
         do {
             videos = try await YouTubeClient.shared.search(text)
+            for video in videos.prefix(3) { YouTubePlayback.prefetch(video.id) }
             lastQuery = text
             failure = nil
         } catch {
@@ -71,7 +71,17 @@ struct YouTubeView: View {
     }
 
     private func open(_ video: YouTubeVideo) {
-        playing = InAppVideo(youTubeID: video.id, title: video.title)
+        guard opening == nil else { return }
+        opening = video.id
+        Task {
+            defer { opening = nil }
+            let item = MediaItem(kind: .movie, title: video.title, posterURL: video.thumbnail, backdropURL: video.thumbnail)
+            if let request = await YouTubePlayback.request(videoID: video.id, item: item, title: video.channel ?? "YouTube") {
+                play?.callAsFunction(request)
+            } else {
+                failure = "YouTube didn't give a stream for this video. Try another one."
+            }
+        }
     }
 }
 

@@ -41,8 +41,11 @@ struct MPVPlayerScreen: View {
                     Button("Close") { onClose() }.buttonStyle(.glass)
                 }
             }
-            ForEach(PlayerOverlays.registered, id: \.id) { overlay in
-                overlay.view(context)
+            // X-Ray and friends are for the film itself, not its trailer.
+            if !session.request.isClip {
+                ForEach(PlayerOverlays.registered, id: \.id) { overlay in
+                    overlay.view(context)
+                }
             }
             controls
                 .opacity(session.controlsVisible ? 1 : 0)

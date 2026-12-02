@@ -87,10 +87,10 @@ final class MPVSession {
         #if os(iOS)
         airPlay.url = request.url
         #endif
-        let resume = model.progress.position(for: request.playbackKey) ?? 0
+        let resume = request.isClip ? 0 : model.progress.position(for: request.playbackKey) ?? 0
         Log.info("Play \(request.displayTitle) · source \(request.sourceLabel ?? "-") · \(Log.redact(request.url))", "player")
-        player.load(request.url, startAt: resume > 15 ? resume : 0)
-        Task { await loadSubtitles() }
+        player.load(request.url, startAt: resume > 15 ? resume : 0, audio: request.audioURL)
+        if !request.isClip { Task { await loadSubtitles() } }
         info = PlayerInfo(request: request)
         let tmdb = model.tmdb
         Task { [weak self] in
@@ -155,6 +155,11 @@ final class MPVSession {
 
     private func tick() {
         guard player.isLoaded, !isAdvancing else { return }
+        // Trailers and clips play like anything else but leave no trace.
+        if request.isClip {
+            started = true
+            return
+        }
         if !started {
             started = true
             scrobble(.start)
@@ -267,6 +272,7 @@ final class MPVSession {
     // MARK: Progress and Trakt
 
     func save(force: Bool) {
+        guard !request.isClip else { return }
         let position = self.position, duration = self.duration
         guard duration > 0, position > 5, force || abs(position - lastSaved) >= 10 else { return }
         lastSaved = position
@@ -279,6 +285,7 @@ final class MPVSession {
         let progress = override ?? (duration > 0 ? position / duration * 100 : 0)
         // Trakt refuses to stop a scrobble under 1% ("progress_too_low").
         if action == .stop, progress < 1 { return }
+        if request.isClip { return }
         model.scrobble(action, item: request.item, episode: episode, progress: progress)
     }
 

@@ -8,23 +8,44 @@ import YouTubeKit
 /// library catches up, falls back to its remote yt-dlp worker, which still fetches through the
 /// device so the links stay playable here.
 ///
-/// YouTube only muxes audio and video up to 360p, so for HD the best natively decodable video
-/// stream (up to 1080p) and the best AAC audio are joined in an `AVMutableComposition` that
-/// Apple's player plays like one file. If that fails, the muxed stream plays instead.
+/// As in the original Nextup app, trailers and YouTube videos play in mpv (the app's own player)
+/// with the HD video stream and the audio stream side by side; Clips play the single muxed file in
+/// Apple's player, which pages smoothly. Lookups are shared while running, kept for three hours,
+/// and started early (title pages prefetch their trailer), so pressing play is instant.
 @MainActor
 enum YouTubePlayback {
     struct Source {
+        /// Best video up to 1080p (no sound) and the best audio, for mpv.
         var video: URL
         var audio: URL?
+        /// Sound and picture in one file (usually 360p), for Apple's player.
         var muxed: URL?
         var height: Int?
     }
 
     private static var cache: [String: (source: Source, at: Date)] = [:]
+    private static var running: [String: Task<Source?, Never>] = [:]
 
-    /// The streams for a video, or nil when YouTube has nothing Apple's player can open.
+    /// Starts the lookup now so a later `source` returns at once.
+    static func prefetch(_ videoID: String) {
+        Task { _ = await source(videoID: videoID) }
+    }
+
+    /// The streams for a video, or nil when YouTube has nothing playable.
     static func source(videoID: String, maxHeight: Int = 1080) async -> Source? {
         if let hit = cache[videoID], Date().timeIntervalSince(hit.at) < 3 * 3600 { return hit.source }
+        if let task = running[videoID] { return await task.value }
+        // Unstructured, so a lookup a scrolled-away page started still finishes for the next one.
+        let task = Task { await lookup(videoID: videoID, maxHeight: maxHeight) }
+        running[videoID] = task
+        let found = await task.value
+        running[videoID] = nil
+        if let found { cache[videoID] = (found, Date()) }
+        return found
+    }
+
+    private static func lookup(videoID: String, maxHeight: Int) async -> Source? {
+        let started = Date()
         let streams: [YouTubeKit.Stream]
         do {
             streams = try await YouTube(videoID: videoID, methods: [.local, .remote]).streams
@@ -32,12 +53,12 @@ enum YouTubePlayback {
             Log.error("YouTubeKit \(videoID): \(Log.describe(error))", "youtube")
             return nil
         }
-        let playable = streams.filter(\.isNativelyPlayable)
-        let muxed = playable.filterVideoAndAudio().filter { $0.fileExtension == .mp4 }.highestResolutionStream()
-        let video = playable.filterVideoOnly()
-            .filter { $0.fileExtension == .mp4 && ($0.videoResolution ?? 0) <= maxHeight }
-            .highestResolutionStream()
-        let audio = playable.filterAudioOnly().filter { $0.fileExtension == .m4a }.highestAudioBitrateStream()
+        let muxed = streams.filterVideoAndAudio().filter { $0.isNativelyPlayable && $0.fileExtension == .mp4 }.highestResolutionStream()
+        // mpv decodes anything; prefer MP4 (H.264/AV1) for hardware decoding, WebM only if that's all there is.
+        let videoOnly = streams.filterVideoOnly().filter { ($0.videoResolution ?? 0) <= maxHeight }
+        let video = videoOnly.filter { $0.fileExtension == .mp4 }.highestResolutionStream() ?? videoOnly.highestResolutionStream()
+        let audioOnly = streams.filterAudioOnly()
+        let audio = audioOnly.filter { $0.fileExtension == .m4a }.highestAudioBitrateStream() ?? audioOnly.highestAudioBitrateStream()
 
         let source: Source
         if let video, let audio, (video.videoResolution ?? 0) > (muxed?.videoResolution ?? 0) {
@@ -47,46 +68,17 @@ enum YouTubePlayback {
             try? await muxed.waitUntilAvailable()
             source = Source(video: muxed.url, audio: nil, muxed: muxed.url, height: muxed.videoResolution)
         } else {
-            Log.error("YouTubeKit \(videoID): \(streams.count) streams, none playable here", "youtube")
+            Log.error("YouTubeKit \(videoID): \(streams.count) streams, none usable", "youtube")
             return nil
         }
-        Log.info("YouTube \(videoID): \(source.height.map { "\($0)p" } ?? "?")\(source.audio != nil ? " (video + audio)" : "")", "youtube")
-        cache[videoID] = (source, Date())
+        Log.info("YouTube \(videoID): \(source.height.map { "\($0)p" } ?? "?")\(source.audio != nil ? " + audio" : "")\(source.muxed != nil ? ", muxed" : "") in \(String(format: "%.1f", Date().timeIntervalSince(started))) s", "youtube")
         return source
     }
 
-    /// Something `AVPlayerItem(asset:)` takes: one file, or video and audio joined.
-    static func asset(videoID: String, maxHeight: Int = 1080) async -> AVAsset? {
-        guard let source = await source(videoID: videoID, maxHeight: maxHeight) else { return nil }
-        guard let audioURL = source.audio else { return AVURLAsset(url: source.video) }
-        if let joined = await join(video: source.video, audio: audioURL) { return joined }
-        Log.error("YouTube \(videoID): couldn't join HD video and audio, playing the muxed stream", "youtube")
-        return source.muxed.map { AVURLAsset(url: $0) }
-    }
-
-    private static func join(video: URL, audio: URL) async -> AVAsset? {
-        let videoAsset = AVURLAsset(url: video), audioAsset = AVURLAsset(url: audio)
-        do {
-            async let videoTracks = videoAsset.loadTracks(withMediaType: .video)
-            async let audioTracks = audioAsset.loadTracks(withMediaType: .audio)
-            async let videoDuration = videoAsset.load(.duration)
-            async let audioDuration = audioAsset.load(.duration)
-            guard let videoTrack = try await videoTracks.first, let audioTrack = try await audioTracks.first else { return nil }
-            let duration = try await videoDuration
-            let audioLength = try await audioDuration
-            guard duration.isNumeric, duration > .zero else { return nil }
-
-            let composition = AVMutableComposition()
-            let v = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
-            try v?.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: videoTrack, at: .zero)
-            v?.preferredTransform = try await videoTrack.load(.preferredTransform)
-            let a = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-            let audioRange = audioLength.isNumeric ? CMTimeMinimum(duration, audioLength) : duration
-            try a?.insertTimeRange(CMTimeRange(start: .zero, duration: audioRange), of: audioTrack, at: .zero)
-            return composition
-        } catch {
-            Log.error("YouTube join: \(Log.describe(error))", "youtube")
-            return nil
-        }
+    /// A request for the app's player: the video plays as a clip (no progress or Trakt).
+    static func request(videoID: String, item: MediaItem, title: String) async -> PlaybackRequest? {
+        guard let source = await source(videoID: videoID) else { return nil }
+        return PlaybackRequest(url: source.video, item: item, episodeTitle: nil, sourceLabel: title,
+                               audioURL: source.audio, clip: true)
     }
 }

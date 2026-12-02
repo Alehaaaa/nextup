@@ -4,7 +4,8 @@ import Darwin
 #endif
 
 /// A plain-text log in `Documents/Logs`, which the Files app shows under On My iPhone → Nextup.
-/// One file per day, the last 10 kept. Crashes (signals and Objective-C exceptions) are written
+/// `nextup.log` holds only the current run: each launch starts it empty, after moving the last
+/// run to `nextup-previous.log` (so a crash's backtrace survives the relaunch). Crashes (signals and Objective-C exceptions) are written
 /// to the same file with a backtrace before the app goes down.
 ///
 /// Never log a full URL: addon and debrid links carry account keys. Use `Log.redact(_:)`.
@@ -14,7 +15,7 @@ public enum Log {
         return docs.appendingPathComponent("Logs", isDirectory: true)
     }
 
-    /// The file being written today, once `start()` has run.
+    /// The file being written for this run, once `start()` has run.
     public static var currentFile: URL? { writer.file }
 
     /// Opens today's file, writes a header and installs the crash handlers. Call once at launch.
@@ -75,13 +76,14 @@ public enum Log {
             guard handle == nil else { return }
             let fm = FileManager.default
             try? fm.createDirectory(at: Log.folder, withIntermediateDirectories: true)
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.dateFormat = "yyyy-MM-dd"
-            let url = Log.folder.appendingPathComponent("nextup-\(f.string(from: Date())).log")
-            if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
+            let url = Log.folder.appendingPathComponent("nextup.log")
+            let previous = Log.folder.appendingPathComponent("nextup-previous.log")
+            if fm.fileExists(atPath: url.path) {
+                try? fm.removeItem(at: previous)
+                try? fm.moveItem(at: url, to: previous)
+            }
+            fm.createFile(atPath: url.path, contents: nil)
             handle = try? FileHandle(forWritingTo: url)
-            _ = try? handle?.seekToEnd()
             file = url
             crashFD = handle?.fileDescriptor ?? -1
             prune()
@@ -95,9 +97,13 @@ public enum Log {
 
         private func prune() {
             let files = (try? FileManager.default.contentsOfDirectory(at: Log.folder, includingPropertiesForKeys: nil)) ?? []
-            let logs = files.filter { $0.pathExtension == "log" || $0.pathExtension == "json" }
-                .sorted { $0.lastPathComponent > $1.lastPathComponent }
-            for old in logs.dropFirst(20) { try? FileManager.default.removeItem(at: old) }
+            // Older daily files from before one-file-per-run.
+            let keep: Set<String> = ["nextup.log", "nextup-previous.log"]
+            for old in files where old.pathExtension == "log" && !keep.contains(old.lastPathComponent) {
+                try? FileManager.default.removeItem(at: old)
+            }
+            let reports = files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+            for old in reports.dropFirst(10) { try? FileManager.default.removeItem(at: old) }
         }
     }
 

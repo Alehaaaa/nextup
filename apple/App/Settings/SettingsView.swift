@@ -606,7 +606,7 @@ private struct AboutSection: View {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
             Link("Nextup on GitHub", destination: URL(string: "https://github.com/Alehaaaa/nextup")!)
             if let log = Log.currentFile {
-                ShareLink(item: log) { Label("Share Today's Log", systemImage: "doc.text") }
+                ShareLink(item: log) { Label("Share This Run's Log", systemImage: "doc.text") }
             }
             Text("Logs are also in the Files app: On My iPhone → Nextup → Logs.")
                 .font(.footnote).foregroundStyle(.secondary)

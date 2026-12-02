@@ -20,7 +20,6 @@ struct TitleDetailView: View {
     @State private var overviewExpanded = false
     @State private var collection: CollectionDetail?
     @State private var providers: WatchProviders?
-    @State private var trailer: InAppVideo?
     @State private var loadingTrailer = false
     @State private var trailerMessage: String?
     @State private var ratings: [Rating] = []
@@ -76,7 +75,6 @@ struct TitleDetailView: View {
         }
         .task { await load() }
         .task(id: ratingsKey) { ratings = await model.ratings(for: item) }
-        .inAppVideo($trailer)
         .overlay {
             if loadingTrailer { ProgressView("Loading trailer…").padding().glassEffect(in: .rect(cornerRadius: Theme.corner)) }
         }
@@ -91,15 +89,15 @@ struct TitleDetailView: View {
         }
     }
 
-    /// Plays the trailer inside the app.
+    /// Plays the trailer in the app's player (it was looked up when the page opened, so this is instant).
     private func playTrailer() {
         guard !loadingTrailer else { return }
         loadingTrailer = true
         Task {
             defer { loadingTrailer = false }
-            if let video = await model.trailerVideo(title: item.title, youTubeKey: detail?.trailerYouTubeKey,
-                                                   imdbID: item.imdbID ?? detail?.item.imdbID) {
-                trailer = video
+            if let request = await model.trailerRequest(item: item, youTubeKey: detail?.trailerYouTubeKey,
+                                                       imdbID: item.imdbID ?? detail?.item.imdbID) {
+                play?.callAsFunction(request)
             } else {
                 trailerMessage = "The trailer couldn't be loaded right now."
             }
@@ -588,6 +586,8 @@ struct TitleDetailView: View {
                 if let id = item.tmdbID {
                     let loaded = try await tmdb.detail(kind: item.kind, tmdbID: id)
                     detail = loaded
+                    // Look the trailer up now, so Watch Trailer starts at once.
+                    if let key = loaded.trailerYouTubeKey { YouTubePlayback.prefetch(key) }
                     if let ref = loaded.collection {
                         collection = try? await tmdb.collection(id: ref.id)
                     }

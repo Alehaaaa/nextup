@@ -42,7 +42,9 @@ public struct AddonClient: Sendable {
     public func streams(from addon: InstalledAddon, type: String, id: String) async throws -> [StremioStream] {
         struct Response: Decodable { let streams: [StremioStream]? }
         let url = try URL.build("\(addon.baseURL)/stream/\(type)/\(Self.pathEscape(id)).json")
-        let response = try await http.json(Response.self, "GET", url)
+        // A stream addon that hasn't answered in 10 s is down (as Torrentio was on Dec 2); the
+        // list shows what the others found instead of waiting twice as long.
+        let response = try await http.json(Response.self, "GET", url, timeout: 10)
         return (response.streams ?? []).map { stream in
             var s = stream
             s.addonName = addon.manifest.name
