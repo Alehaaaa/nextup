@@ -66,7 +66,8 @@ extension AppModel {
             rows.append(HomeRowSpec(id: "cw:series", title: "Continue Watching", tag: "Shows", kind: .continueWatching(.series),
                                     defaultOn: true, group: "Continue Watching"))
         }
-        if trakt.isSignedIn {
+        // One row means one row: Trakt's paused items join it instead of getting their own.
+        if trakt.isSignedIn && !preferences.mergeContinueWatching {
             rows.append(HomeRowSpec(id: "trakt:paused", title: "Continue Watching", tag: "Trakt", kind: .traktPaused,
                                     defaultOn: true, group: "Continue Watching"))
         }
@@ -155,14 +156,49 @@ struct HomeRowView: View {
     @State private var state = HomeRowState()
     @State private var isLoading = false
 
-    private var items: [MediaItem] { state.items }
-    private var paused: [TraktPausedEntry] { state.paused }
+    /// What to draw: this view's state once loaded, else the cached copy. Reading the cache here,
+    /// not only in `.task`, means the first frame after the row scrolls back in already has its
+    /// titles, so it never collapses to nothing and shifts the rows below.
+    private var current: HomeRowState {
+        state.loadedKey == nil ? (model.homeRowCache[row.id] ?? state) : state
+    }
+    private var items: [MediaItem] { current.items }
+    private var paused: [TraktPausedEntry] { current.paused }
+
+    /// This device's progress first, then Trakt's paused items it doesn't already have.
+    private var mergedContinueWatching: [MergedResume] {
+        let local = model.continueWatching().map {
+            MergedResume(item: $0.item, progress: $0.fraction, caption: Self.caption(for: $0), localID: $0.id)
+        }
+        let known = Set(local.map(\.item.id))
+        let remote = paused.filter { !known.contains($0.item.id) }.map {
+            MergedResume(item: $0.item, progress: $0.progress, caption: $0.caption, localID: nil)
+        }
+        return local + remote
+    }
 
     var body: some View {
         // A VStack, not a Group: an empty Group has no view to run `.task` on, so rows that
         // start empty would never load.
         VStack(alignment: .leading, spacing: 0) {
             switch row.kind {
+            case .continueWatching(.none) where !paused.isEmpty:
+                let merged = mergedContinueWatching
+                if !merged.isEmpty {
+                    rail(merged) { entry in
+                        NavigationLink(value: entry.item) {
+                            WideCard(item: entry.item, progress: entry.progress, caption: entry.caption)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            if let local = entry.localID {
+                                TitleContextMenu(item: entry.item) { model.removeFromContinueWatching(local) }
+                            } else {
+                                TitleContextMenu(item: entry.item)
+                            }
+                        }
+                    }
+                }
             case .continueWatching(let kind):
                 let entries = model.continueWatching().filter { kind == nil || $0.item.kind == kind }
                 if !entries.isEmpty {
@@ -185,8 +221,8 @@ struct HomeRowView: View {
                     }
                 }
             case .traktCalendar:
-                if !state.upcoming.isEmpty {
-                    rail(state.upcoming) { entry in
+                if !current.upcoming.isEmpty {
+                    rail(current.upcoming) { entry in
                         NavigationLink(value: entry.item) {
                             WideCard(item: entry.item, caption: entry.caption)
                         }
@@ -287,6 +323,9 @@ struct HomeRowView: View {
         var state = start
         var failed = false
         switch row.kind {
+        case .continueWatching(.none) where model.trakt.isSignedIn:
+            // The single row also shows what was paused on other Trakt apps.
+            state.paused = (try? await model.traktPaused()) ?? []
         case .continueWatching, .watchlist, .favorites, .collection:
             break
         case .traktPaused:
@@ -412,4 +451,13 @@ struct HomeEditorView: View {
         .navigationTitle("Edit Home")
         .inlineTitle()
     }
+}
+
+/// One card in the single Continue Watching row, from this device or from Trakt.
+struct MergedResume: Identifiable, Hashable {
+    var item: MediaItem
+    var progress: Double
+    var caption: String
+    var localID: String?
+    var id: String { item.id }
 }
