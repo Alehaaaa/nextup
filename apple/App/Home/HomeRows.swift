@@ -16,6 +16,8 @@ enum HomeRowKind: Hashable {
     case tmdb(TMDBClient.ListKind)
     /// An imported collection: its folders as tiles.
     case collection(String)
+    /// A Simkl or MDBList list.
+    case tracker(BrowseSource)
 }
 
 struct HomeRowSpec: Identifiable, Hashable {
@@ -40,6 +42,7 @@ struct HomeRowSpec: Identifiable, Hashable {
         case .addon(let addonID, let type, let catalogID): return .addonCatalog(addonID: addonID, type: type, catalogID: catalogID)
         case .tmdb(let list): return .tmdbList(list.rawValue)
         case .collection: return nil
+        case .tracker(let source): return source
         }
     }
 }
@@ -82,6 +85,20 @@ extension AppModel {
                                     defaultOn: false, group: "Trakt"))
         }
         rows += collectionRows.filter { !pinned.contains($0.id) }
+        if simkl.isSignedIn {
+            for status in SimklClient.Status.allCases {
+                rows.append(HomeRowSpec(id: "simkl:\(status.rawValue)", title: status.title, tag: "Simkl", kind: .tracker(.simkl(status.rawValue)),
+                                        defaultOn: status == .watching || status == .plantowatch, group: "Simkl"))
+            }
+        }
+        if mdblist.isConfigured {
+            rows.append(HomeRowSpec(id: "mdblist:watchlist", title: "Watchlist", tag: "MDBList", kind: .tracker(.mdblistWatchlist),
+                                    defaultOn: true, group: "MDBList"))
+            for list in mdblistLists {
+                rows.append(HomeRowSpec(id: "mdblist:\(list.id)", title: list.name, tag: "MDBList", kind: .tracker(.mdblist(id: list.id, name: list.name)),
+                                        defaultOn: false, group: "MDBList"))
+            }
+        }
         let catalogs = browsableCatalogs
         for entry in catalogs {
             let catalog = entry.catalog
@@ -190,7 +207,7 @@ struct HomeRowView: View {
                 if !list.isEmpty { titles(list) }
             case .favorites:
                 if !model.favorites.isEmpty { titles(model.favorites) }
-            case .traktWatchlist, .addon, .tmdb:
+            case .traktWatchlist, .addon, .tmdb, .tracker:
                 if !items.isEmpty { titles(items, pages: true) }
             case .collection(let id):
                 if let collection = model.preferences.collections.first(where: { $0.id == id }), !collection.folders.isEmpty {
@@ -270,7 +287,7 @@ struct HomeRowView: View {
         case .traktWatchlist:
             do { state.items = try await model.traktWatchlistItems() }
             catch { Log.error("Trakt watchlist: \(Log.describe(error))", "home") }
-        case .addon, .tmdb:
+        case .addon, .tmdb, .tracker:
             do {
                 let result = try await fetch(page: 1, skip: 0)
                 state.items = result.page.items
@@ -308,6 +325,9 @@ struct HomeRowView: View {
             return (BrowsePage(items: metas.map(\.mediaItem), hasMore: catalog.supportsSkip && !metas.isEmpty), metas.count)
         case .tmdb(let list):
             let result = try await model.tmdb.listPage(list, page: page)
+            return (result, result.items.count)
+        case .tracker(let source):
+            let result = try await model.trackerPage(source, served: skip)
             return (result, result.items.count)
         default:
             return (BrowsePage(items: [], hasMore: false), 0)

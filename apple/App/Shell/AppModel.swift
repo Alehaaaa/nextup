@@ -11,6 +11,10 @@ final class AppModel {
     let progress: WatchProgressStore
     let addonClient = AddonClient()
     let trakt: TraktClient
+    let simkl: SimklClient
+    let mdblist: MDBListClient
+    /// The user's MDBList lists, for Discover and Home. Loaded by `refreshMDBListLists()`.
+    var mdblistLists: [MDBListClient.UserList] = []
     let downloads: DownloadManager
 
     var addons: [InstalledAddon] { didSet { defaults.save(addons, key: Keys.addons); settingsChanged() } }
@@ -45,6 +49,8 @@ final class AppModel {
         self.defaults = defaults
         self.progress = WatchProgressStore(store: defaults)
         self.trakt = TraktClient(secrets: secrets)
+        self.simkl = SimklClient(secrets: secrets)
+        self.mdblist = MDBListClient(secrets: secrets)
         self.downloads = DownloadManager(defaults: defaults)
         self.addons = defaults.load([InstalledAddon].self, key: Keys.addons) ?? []
         self.favorites = defaults.load([MediaItem].self, key: Keys.favorites) ?? []
@@ -272,10 +278,8 @@ final class AppModel {
     /// Marks a movie finished: it leaves Continue Watching and Trakt hears about it.
     func markWatched(_ item: MediaItem, season: Int? = nil, episode: Int? = nil) {
         record(WatchProgress(item: item, season: season, episode: episode, position: 1, duration: 1))
-        guard trakt.isSignedIn else { return }
-        let trakt = self.trakt
         let ep = season.flatMap { s in episode.map { (season: s, number: $0) } }
-        Task.detached { try? await trakt.scrobble(.stop, item: item, episode: ep, progress: 100) }
+        scrobble(.stop, item: item, episode: ep, progress: 100)
     }
 
     // MARK: Resolving sources

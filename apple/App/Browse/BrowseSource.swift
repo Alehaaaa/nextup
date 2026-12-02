@@ -27,6 +27,10 @@ enum BrowseSource: Hashable, Codable {
     case traktCalendar
     /// One list of an imported collection folder.
     case collectionSource(CollectionSource)
+    /// A Simkl library bucket, by `SimklClient.Status` raw value.
+    case simkl(String)
+    case mdblistWatchlist
+    case mdblist(id: Int, name: String)
 
     var isTMDBDiscover: Bool {
         switch self {
@@ -59,7 +63,8 @@ enum BrowseSource: Hashable, Codable {
     /// Sources that mix movies and shows, so a Type filter makes sense.
     var mixesKinds: Bool {
         switch self {
-        case .top10, .person, .continueWatching, .watchlist, .favorites, .traktWatchlist, .traktPaused: return true
+        case .top10, .person, .continueWatching, .watchlist, .favorites, .traktWatchlist, .traktPaused,
+             .simkl, .mdblistWatchlist, .mdblist: return true
         default: return false
         }
     }
@@ -84,12 +89,20 @@ enum BrowseSource: Hashable, Codable {
         case .traktPaused: return "Paused on Trakt"
         case .traktCalendar: return "Airing Soon"
         case .collectionSource(let source): return model.label(for: source)
+        case .simkl(let raw): return SimklClient.Status(rawValue: raw)?.title ?? "Simkl"
+        case .mdblistWatchlist: return "Watchlist"
+        case .mdblist(_, let name): return name
         }
     }
 
     /// The addon's name, shown beside a catalog's title the way the Flutter app labels its rows.
     @MainActor
     func tag(in model: AppModel) -> String? {
+        switch self {
+        case .simkl: return "Simkl"
+        case .mdblist, .mdblistWatchlist: return "MDBList"
+        default: break
+        }
         if case .addonCatalog(let addonID, let type, let catalogID) = self {
             return model.catalog(addonID: addonID, type: type, catalogID: catalogID)?.0.manifest.name
         }

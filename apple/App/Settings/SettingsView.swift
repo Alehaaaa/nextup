@@ -25,6 +25,16 @@ struct SettingsView: View {
                     LabeledContent("Trakt", value: model.trakt.isSignedIn ? "Connected" : "Not set")
                 }
                 NavigationLink {
+                    Form { SimklSection() }.formStyle(.grouped).navigationTitle("Simkl")
+                } label: {
+                    LabeledContent("Simkl", value: model.simkl.isSignedIn ? "Connected" : "Not set")
+                }
+                NavigationLink {
+                    Form { MDBListSection() }.formStyle(.grouped).navigationTitle("MDBList")
+                } label: {
+                    LabeledContent("MDBList", value: model.mdblist.isConfigured ? "Connected" : "Not set")
+                }
+                NavigationLink {
                     Form { MetadataSection() }.formStyle(.grouped).navigationTitle("TMDB")
                 } label: {
                     LabeledContent("TMDB", value: model.hasTMDB ? "Connected" : "Not set")
@@ -252,6 +262,114 @@ private struct TraktSignInView: View {
             return
         } catch {
             message = error.localizedDescription
+        }
+    }
+}
+
+// MARK: Simkl and MDBList
+
+private struct SimklSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @State private var pin: SimklClient.PIN?
+    @State private var signedIn = false
+    @State private var message: String?
+    @State private var polling: Task<Void, Never>?
+
+    var body: some View {
+        Section {
+            if signedIn {
+                Label("Connected to Simkl", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Button("Sign out", role: .destructive) {
+                    model.simkl.signOut()
+                    model.accountsChanged()
+                    signedIn = false
+                }
+            } else if let pin {
+                LabeledContent("Code") {
+                    Text(pin.user_code).font(.title2.monospaced().weight(.bold)).textSelection(.enabled)
+                }
+                Button("Copy Code") { Clipboard.copy(pin.user_code) }
+                Button("Open simkl.com/pin") { openURL(URL(string: pin.verification_url ?? "https://simkl.com/pin")!) }
+                HStack { ProgressView(); Text("Waiting for approval…").foregroundStyle(.secondary) }
+            } else {
+                Button("Connect Simkl") { start() }
+            }
+        } header: {
+            Text("Simkl")
+        } footer: {
+            Text(message ?? "Scrobbles what you watch and adds your Simkl lists to Home and Discover.")
+        }
+        .onAppear { signedIn = model.simkl.isSignedIn }
+        .onDisappear { polling?.cancel() }
+    }
+
+    private func start() {
+        message = nil
+        polling?.cancel()
+        polling = Task {
+            do {
+                let pin = try await model.simkl.requestPIN()
+                self.pin = pin
+                let interval = UInt64(max(pin.interval ?? 5, 3))
+                let deadline = Date().addingTimeInterval(TimeInterval(pin.expires_in ?? 900))
+                while Date() < deadline, !Task.isCancelled {
+                    try await Task.sleep(nanoseconds: interval * 1_000_000_000)
+                    if (try? await model.simkl.poll(code: pin.user_code)) == true {
+                        signedIn = true
+                        self.pin = nil
+                        model.accountsChanged()
+                        return
+                    }
+                }
+                self.pin = nil
+                if !Task.isCancelled { message = "The code expired. Try again." }
+            } catch is CancellationError {
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct MDBListSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var key = ""
+    @State private var status: String?
+
+    var body: some View {
+        Section {
+            SecureField("API Key", text: $key)
+                .autocorrectionDisabled()
+                .onSubmit(save)
+            Button("Save") { save() }.disabled(key.trimmingCharacters(in: .whitespaces) == model.secret(SecretKey.mdblistKey))
+            Link("Get an API key", destination: URL(string: "https://mdblist.com/preferences/")!)
+            if model.mdblist.isConfigured {
+                Button("Remove Key", role: .destructive) {
+                    model.setSecret(nil, for: SecretKey.mdblistKey)
+                    key = ""
+                    status = nil
+                }
+            }
+        } header: {
+            Text("MDBList")
+        } footer: {
+            Text(status ?? "Scrobbles what you watch and adds your MDBList watchlist and lists to Home and Discover.")
+        }
+        .onAppear { key = model.secret(SecretKey.mdblistKey) }
+    }
+
+    private func save() {
+        model.setSecret(key, for: SecretKey.mdblistKey)
+        status = "Checking…"
+        Task {
+            do {
+                let account = try await model.mdblist.account()
+                status = "Connected" + (account.username.map { " as \($0)" } ?? "") + "."
+                await model.refreshMDBListLists()
+            } catch {
+                status = "MDBList didn't accept this key: \(error.localizedDescription)"
+            }
         }
     }
 }

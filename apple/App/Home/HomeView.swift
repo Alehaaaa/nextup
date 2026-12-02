@@ -49,7 +49,11 @@ struct HomeView: View {
             refresh += 1
             await loadHero()
         }
-        .task(id: "\(model.accountsRevision)-\(model.addons.count)") { await loadHero() }
+        .task(id: "\(model.accountsRevision)-\(model.addons.count)") {
+            async let lists: Void = model.refreshMDBListLists()
+            await loadHero()
+            await lists
+        }
     }
 
     /// Featured titles: this week's trending with artwork when TMDB is set up (leaving out today's

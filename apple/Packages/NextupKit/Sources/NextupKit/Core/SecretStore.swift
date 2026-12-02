@@ -17,9 +17,11 @@ public enum SecretKey {
     public static let tmdbToken = "tmdb.readAccessToken"
     public static let traktSession = "trakt.session"
     public static let webDAVPassword = "webdav.password"
+    public static let simklToken = "simkl.accessToken"
+    public static let mdblistKey = "mdblist.apiKey"
 
     /// What sync carries between the user's devices.
-    public static let synced = [realDebridToken, torboxToken, allDebridToken, tmdbToken, traktSession]
+    public static let synced = [realDebridToken, torboxToken, allDebridToken, tmdbToken, traktSession, simklToken, mdblistKey]
 }
 
 public final class KeychainSecretStore: SecretStoring, @unchecked Sendable {

@@ -285,15 +285,9 @@ final class MPVSession {
     }
 
     private func scrobble(_ action: TraktClient.ScrobbleAction, progress override: Double? = nil) {
-        // Live channels and unmatched cloud files have no ids Trakt could know them by.
-        guard model.trakt.isSignedIn, request.item.imdbID != nil || request.item.tmdbID != nil else { return }
-        let trakt = model.trakt
-        let item = request.item
         let episode = request.season.flatMap { s in request.episode.map { (season: s, number: $0) } }
         let progress = override ?? (duration > 0 ? position / duration * 100 : 0)
-        Task.detached {
-            try? await trakt.scrobble(action, item: item, episode: episode, progress: progress)
-        }
+        model.scrobble(action, item: request.item, episode: episode, progress: progress)
     }
 
     func close() {

@@ -312,6 +312,8 @@ struct BrowseView: View {
             let entries = try await model.traktCalendar()
             captions = Dictionary(entries.map { ($0.item.id, $0.caption) }, uniquingKeysWith: { first, _ in first })
             return BrowsePage(items: entries.map(\.item), hasMore: false)
+        case .simkl, .mdblistWatchlist, .mdblist:
+            return try await model.trackerPage(source, served: served)
         case .collectionSource(let collectionSource):
             return try await model.collectionPage(collectionSource, page: page, skip: served).page
         }
