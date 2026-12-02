@@ -5,12 +5,20 @@ import AVFoundation
 #endif
 
 /// The player: mpv's picture with system controls on Liquid Glass. Close, AirPlay, Picture in Picture
-/// and options at the top; skip back, play/pause and skip forward in the centre; title and scrubber
-/// at the bottom. Skip Intro, Up Next and registered overlays (such as X-Ray) float above.
+/// and options at the top; skip back, play/pause and skip forward in the centre; the title's details
+/// (left) and scrubber at the bottom. Skip Intro, Up Next and registered overlays (such as X-Ray) float above.
 struct MPVPlayerScreen: View {
     let session: MPVSession
     let onClose: () -> Void
     @State private var scrubbing: Double?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// iPhone, either way round: a smaller logo and a two-line description.
+    private var compact: Bool { horizontalSizeClass == .compact || verticalSizeClass == .compact }
+    #else
+    private let compact = false
+    #endif
 
     private var player: MPVPlayer { session.player }
 
@@ -141,7 +149,7 @@ struct MPVPlayerScreen: View {
             Spacer()
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(session.request.displayTitle).font(.headline).lineLimit(1)
+                PlayerInfoBlock(info: session.info, compact: compact)
                 HStack(spacing: 12) {
                     Text(MPVOptionsMenu.clock(scrubbing ?? session.position)).monospacedDigit()
                     Slider(value: Binding(get: { scrubbing ?? session.position },

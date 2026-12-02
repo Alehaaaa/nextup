@@ -75,6 +75,11 @@ final class MPVPlayer {
         set("demuxer-readahead-secs", "30")
         set("subs-match-os-language", "yes")
         set("subs-fallback", "yes")
+        // Subtitles sized to the picture rather than the window, so they stay the same in portrait and
+        // landscape, a little smaller than mpv's default.
+        set("sub-scale-with-window", "no")
+        set("sub-use-margins", "no")
+        set("sub-font-size", "40")
         set("user-agent", "Nextup/1.0")
         _ = mpv_request_log_messages(mpv, "error")
         if mpv_initialize(mpv) < 0 {

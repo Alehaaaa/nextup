@@ -41,6 +41,10 @@ struct MPVVideoView: UIViewRepresentable {
             CATransaction.setDisableActions(true)
             pictureInPictureLayer?.frame = bounds
             videoLayer.frame = bounds
+            // A sublayer's drawable doesn't follow its frame: without this, mpv keeps drawing at the old
+            // size after a rotation and the picture comes out squashed or black.
+            videoLayer.drawableSize = CGSize(width: bounds.width * videoLayer.contentsScale,
+                                             height: bounds.height * videoLayer.contentsScale)
             CATransaction.commit()
         }
     }
@@ -69,6 +73,8 @@ struct MPVVideoView: NSViewRepresentable {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             videoLayer.frame = bounds
+            videoLayer.drawableSize = CGSize(width: bounds.width * videoLayer.contentsScale,
+                                             height: bounds.height * videoLayer.contentsScale)
             CATransaction.commit()
         }
     }

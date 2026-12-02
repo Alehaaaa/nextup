@@ -17,6 +17,8 @@ final class MPVSession {
     private(set) var addedSubtitleID: String?
     var subtitleDelay: Double = 0 { didSet { player.setSubtitleDelay(subtitleDelay) } }
     private(set) var controlsVisible = true
+    /// Logo, description and facts shown above the timeline.
+    private(set) var info: PlayerInfo
 
     /// The intro being played right now, if any: shows "Skip Intro".
     private(set) var activeIntro: SkipSegment?
@@ -52,6 +54,7 @@ final class MPVSession {
     init(request: PlaybackRequest, model: AppModel) {
         self.request = request
         self.model = model
+        info = PlayerInfo(request: request)
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -88,6 +91,13 @@ final class MPVSession {
         Log.info("Play \(request.displayTitle) · source \(request.sourceLabel ?? "-") · \(Log.redact(request.url))", "player")
         player.load(request.url, startAt: resume > 15 ? resume : 0)
         Task { await loadSubtitles() }
+        info = PlayerInfo(request: request)
+        let tmdb = model.tmdb
+        Task { [weak self] in
+            let loaded = await PlayerInfo.load(request, tmdb: tmdb)
+            guard let self, self.request.playbackKey == request.playbackKey else { return }
+            self.info = loaded
+        }
     }
 
     // MARK: Controls (on the TV while AirPlay plays there)
