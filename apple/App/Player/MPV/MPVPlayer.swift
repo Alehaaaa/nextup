@@ -56,6 +56,10 @@ final class MPVPlayer {
     @ObservationIgnored private var handle: OpaquePointer?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var endReported = false
+    /// The decoder in use for this file: VideoToolbox straight to the screen, VideoToolbox through
+    /// memory (a fresh session, after the first one failed), or software after a second failure.
+    @ObservationIgnored private var decoder = "videotoolbox"
+    @ObservationIgnored private var decoderChangedAt = Date.distantPast
 
     init() {
         guard let mpv = mpv_create() else {
@@ -96,7 +100,7 @@ final class MPVPlayer {
     /// Moves mpv's picture to the Picture in Picture layer (software drawing, allowed in the background).
     func enterPictureInPicture() {
         guard let mpv = handle, let renderer, renderer.attach() else { return }
-        mpv_set_property_string(mpv, "hwdec", "videotoolbox-copy")
+        if decoder != "no" { mpv_set_property_string(mpv, "hwdec", "videotoolbox-copy") }
         mpv_set_property_string(mpv, "vo", "libmpv")
         Log.info("mpv draws for Picture in Picture", "mpv")
     }
@@ -105,7 +109,7 @@ final class MPVPlayer {
     func leavePictureInPicture() {
         guard let mpv = handle, let renderer, renderer.isAttached else { return }
         mpv_set_property_string(mpv, "vo", "gpu-next")
-        mpv_set_property_string(mpv, "hwdec", "videotoolbox")
+        mpv_set_property_string(mpv, "hwdec", decoder)
         renderer.detach()
         Log.info("mpv draws on screen", "mpv")
     }
@@ -123,6 +127,14 @@ final class MPVPlayer {
         subtitleCue = nil
         position = seconds
         duration = 0
+        if decoder != "videotoolbox" {
+            decoder = "videotoolbox"
+            #if os(iOS)
+            if renderer?.isAttached != true { setHardwareDecoder() }
+            #else
+            setHardwareDecoder()
+            #endif
+        }
         var options: [String] = []
         if seconds > 5 { options.append("start=\(Int(seconds))") }
         command("loadfile", url.isFileURL ? url.path : url.absoluteString, "replace", "-1", options.joined(separator: ","))
@@ -194,6 +206,28 @@ final class MPVPlayer {
         #endif
     }
 
+    /// VideoToolbox lost its session (it does after backgrounding or a hiccup in the hardware decoder):
+    /// start a fresh one through memory, and if that fails too, decode in software for the rest of the file.
+    private func hardwareDecoderFailed() {
+        guard decoder != "no", Date().timeIntervalSince(decoderChangedAt) > 3 else { return }
+        #if os(iOS)
+        // Picture in Picture already decodes through memory, so there the next step is software.
+        let drawingForPictureInPicture = renderer?.isAttached == true
+        #else
+        let drawingForPictureInPicture = false
+        #endif
+        decoder = decoder == "videotoolbox" && !drawingForPictureInPicture ? "videotoolbox-copy" : "no"
+        decoderChangedAt = Date()
+        setHardwareDecoder()
+        Log.info(decoder == "no" ? "mpv decodes in software after the hardware decoder failed again"
+                                 : "mpv restarts the hardware decoder", "mpv")
+    }
+
+    private func setHardwareDecoder() {
+        guard let mpv = handle else { return }
+        mpv_set_property_string(mpv, "hwdec", decoder)
+    }
+
     // MARK: State
 
     private func poll() {
@@ -220,6 +254,7 @@ final class MPVPlayer {
                     let text = String(cString: msg.text).trimmingCharacters(in: .whitespacesAndNewlines)
                     // Messages can hold the stream URL; drop anything that looks like one.
                     if !text.contains("://") { Log.error("mpv \(String(cString: msg.prefix)): \(text)", "mpv") }
+                    if text.contains("hardware accelerator failed") || text.contains("invalid session") { hardwareDecoderFailed() }
                 }
             default:
                 break
