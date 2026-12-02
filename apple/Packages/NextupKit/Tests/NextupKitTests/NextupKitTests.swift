@@ -643,3 +643,40 @@ settings:
 """#
 
 }
+
+final class SubtitleTests: XCTestCase {
+    func testSRT() {
+        let srt = "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i>\r\nthere\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n{\\an8}Top line\r\n"
+        let cues = SubtitleParser.parse(srt)
+        XCTAssertEqual(cues.count, 2)
+        XCTAssertEqual(cues[0].text, "Hello\nthere")
+        XCTAssertEqual(cues[0].end, 2.5, accuracy: 0.001)
+        XCTAssertEqual(cues[1].text, "Top line")
+        XCTAssertEqual(SubtitleParser.cue(at: 1.5, in: cues)?.text, "Hello\nthere")
+        XCTAssertNil(SubtitleParser.cue(at: 2.7, in: cues))
+        XCTAssertEqual(SubtitleParser.cue(at: 3.2, in: cues)?.text, "Top line")
+    }
+
+    func testVTT() {
+        let vtt = "WEBVTT\n\n00:01.000 --> 00:02.000 align:start\nShort form\n\n01:00:00.000 --> 01:00:01.000\nAn hour in\n"
+        let cues = SubtitleParser.parse(vtt)
+        XCTAssertEqual(cues.map(\.text), ["Short form", "An hour in"])
+        XCTAssertEqual(cues[1].start, 3600, accuracy: 0.001)
+    }
+
+    func testLanguageMatching() {
+        XCTAssertTrue(SubtitleTrack.matches("eng", preferred: "eng"))
+        XCTAssertTrue(SubtitleTrack.matches("fre", preferred: "fra"))
+        XCTAssertFalse(SubtitleTrack.matches("pob", preferred: "por"))
+        XCTAssertTrue(SubtitleTrack.matches("pob", preferred: "pob"))
+        XCTAssertFalse(SubtitleTrack.matches("spa", preferred: ""))
+    }
+
+    func testTrackDecoding() throws {
+        let json = #"{"subtitles":[{"id":"123","url":"https://subs.example/en/1.srt","lang":"eng"},{"url":"https://subs.example/x.srt"}]}"#
+        struct R: Decodable { let subtitles: [SubtitleTrack] }
+        let r = try JSONDecoder().decode(R.self, from: Data(json.utf8))
+        XCTAssertEqual(r.subtitles.count, 2)
+        XCTAssertEqual(r.subtitles[1].lang, "und")
+    }
+}

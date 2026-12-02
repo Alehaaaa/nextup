@@ -353,10 +353,16 @@ private struct PlaybackSettingsView: View {
                 }
                 Toggle("Show Skip Intro", isOn: $model.preferences.showSkipIntro)
                 Toggle("Skip Intros Automatically", isOn: $model.preferences.autoSkipIntro)
+                Picker("Subtitles", selection: $model.preferences.subtitleLanguage) {
+                    Text("Off").tag("")
+                    ForEach(["eng", "spa", "fre", "ger", "ita", "por", "pob", "dut", "rus", "jpn", "kor", "chi", "ara", "tur", "pol"], id: \.self) {
+                        Text(SubtitleTrack.languageName($0) + ($0 == "pob" ? " (Brazil)" : "")).tag($0)
+                    }
+                }
             } header: {
                 Text("Playback")
             } footer: {
-                Text("Intro and credits times come from SkipDB, TheIntroDB and IntroDB. Without credits data, Up Next appears 35 seconds before the end.")
+                Text("Subtitles come from OpenSubtitles and any subtitle addon you install; the player's captions button picks another language or file and fixes timing. Intro and credits times come from SkipDB, TheIntroDB and IntroDB. Without credits data, Up Next appears 35 seconds before the end.")
             }
 
             Section {

@@ -23,6 +23,22 @@ final class PlayerController {
     private(set) var countdown = 0
     private(set) var isAdvancing = false
 
+    // Subtitles downloaded from addons (OpenSubtitles and friends), drawn over the video.
+    private(set) var subtitleTracks: [SubtitleTrack] = []
+    private(set) var selectedSubtitleID: String?
+    private(set) var subtitleText: String?
+    private(set) var subtitleStatus: String?
+    /// Seconds added to every cue; positive shows subtitles later.
+    var subtitleDelay: Double = 0 { didSet { updateSubtitle() } }
+    /// The file's own chapters, plus Intro and Credits when their times are known.
+    private(set) var embeddedChapters: [PlayerChapter] = []
+    private(set) var segmentChapters: [PlayerChapter] = []
+    var chapters: [PlayerChapter] {
+        embeddedChapters.isEmpty ? segmentChapters : embeddedChapters
+    }
+    /// The options button follows the system controls: shown on tap, hidden while watching.
+    private(set) var controlsVisible = true
+
     @ObservationIgnored private let model: AppModel
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var tickObserver: Any?
@@ -36,6 +52,10 @@ final class PlayerController {
     @ObservationIgnored private var skippedIntros: Set<Double> = []
     @ObservationIgnored private var upNextDismissed = false
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
+    @ObservationIgnored private var cues: [SubtitleCue] = []
+    @ObservationIgnored private var subtitleObserver: Any?
+    @ObservationIgnored private var subtitleLanguage: String?
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
 
     /// Without credits data, Up Next appears this long before the end.
     static let upNextLeadTime: Double = 35
@@ -54,7 +74,12 @@ final class PlayerController {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 10, preferredTimescale: 1), queue: .main) { [weak self] _ in
             Task { @MainActor in self?.save(force: false) }
         }
+        subtitleObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.updateSubtitle() }
+        }
+        subtitleLanguage = model.preferences.subtitleLanguage.isEmpty ? nil : model.preferences.subtitleLanguage
         load(request)
+        showControls()
     }
 
     private func load(_ request: PlaybackRequest) {
@@ -69,6 +94,13 @@ final class PlayerController {
         skippedIntros = []
         lastSaved = 0
         scrobbleStarted = false
+        subtitleTracks = []
+        selectedSubtitleID = nil
+        subtitleText = nil
+        subtitleStatus = nil
+        cues = []
+        embeddedChapters = []
+        segmentChapters = []
 
         Log.info("Play \(request.displayTitle) · source \(request.sourceLabel ?? "-") · \(Log.redact(request.url))", "player")
         let item = AVPlayerItem(url: request.url)
@@ -135,6 +167,8 @@ final class PlayerController {
             player.play()
             scrobble(.start)
             Task { await prepareEpisodeExtras() }
+            Task { await loadSubtitleList() }
+            if let item = player.currentItem { Task { await loadChapters(of: item) } }
         case .failed:
             Log.error("Failed: \(Log.describe(player.currentItem?.error))", "player")
             let text = Self.explain(message, url: request.url)
@@ -154,7 +188,17 @@ final class PlayerController {
         if let imdb = item.imdbID {
             let duration = self.duration
             let fetched = await SkipSegmentsClient().fetch(imdbID: imdb, season: season, episode: episode, duration: duration)
-            if request.playbackKey == key { segments = fetched }
+            if request.playbackKey == key {
+                segments = fetched
+                var marks: [PlayerChapter] = []
+                if let intro = fetched.intros.first {
+                    if intro.start > 5 { marks.append(PlayerChapter(title: "Opening", time: 0)) }
+                    marks.append(PlayerChapter(title: "Intro", time: intro.start))
+                    marks.append(PlayerChapter(title: "Episode", time: intro.end))
+                }
+                if let credits = fetched.outros.first { marks.append(PlayerChapter(title: "Credits", time: credits.start)) }
+                segmentChapters = marks
+            }
         }
         let found = await next
         if request.playbackKey == key { nextEpisode = found }
@@ -177,6 +221,103 @@ final class PlayerController {
             // Seeked back out of the credits.
             hideUpNext()
         }
+    }
+
+    // MARK: Subtitles
+
+    /// Lists subtitles for this title and picks the preferred language, if one is set.
+    private func loadSubtitleList() async {
+        guard let imdb = request.item.imdbID else { return }
+        let key = request.playbackKey
+        let type = request.item.kind.stremioType
+        let id = AddonClient.videoID(imdbID: imdb, season: request.season, episode: request.episode)
+        let found = await model.addonClient.subtitles(from: model.addons, type: type, id: id)
+        guard request.playbackKey == key else { return }
+        let preferred = subtitleLanguage ?? ""
+        subtitleTracks = found.sorted { a, b in
+            let pa = SubtitleTrack.matches(a.lang, preferred: preferred), pb = SubtitleTrack.matches(b.lang, preferred: preferred)
+            if pa != pb { return pa }
+            return a.languageName < b.languageName
+        }
+        Log.info("\(found.count) subtitles for \(id)", "subtitles")
+        if let language = subtitleLanguage, let first = subtitleTracks.first(where: { SubtitleTrack.matches($0.lang, preferred: language) }) {
+            await selectSubtitle(first, remember: false)
+        }
+    }
+
+    /// Downloads and shows one subtitle file; nil turns subtitles off.
+    func selectSubtitle(_ track: SubtitleTrack?, remember: Bool = true) async {
+        guard let track else {
+            selectedSubtitleID = nil
+            cues = []
+            subtitleText = nil
+            subtitleStatus = nil
+            if remember { subtitleLanguage = nil }
+            return
+        }
+        selectedSubtitleID = track.id
+        subtitleStatus = "Loading \(track.languageName) subtitles…"
+        if remember { subtitleLanguage = track.lang }
+        do {
+            let (data, _) = try await HTTPClient.shared.data("GET", track.url)
+            guard selectedSubtitleID == track.id else { return }
+            let parsed = SubtitleParser.parse(SubtitleParser.decode(data))
+            cues = parsed
+            subtitleStatus = parsed.isEmpty ? "These subtitles were empty. Try another." : nil
+            Log.info("Subtitles \(track.lang) from \(track.source): \(parsed.count) lines", "subtitles")
+        } catch {
+            subtitleStatus = "Couldn't download these subtitles. Try another."
+            Log.error("Subtitles \(track.lang): \(Log.describe(error))", "subtitles")
+        }
+        updateSubtitle()
+    }
+
+    private func updateSubtitle() {
+        guard !cues.isEmpty else {
+            if subtitleText != nil { subtitleText = nil }
+            return
+        }
+        let text = SubtitleParser.cue(at: position - subtitleDelay, in: cues)?.text
+        if text != subtitleText { subtitleText = text }
+    }
+
+    // MARK: Chapters
+
+    private func loadChapters(of item: AVPlayerItem) async {
+        let key = request.playbackKey
+        guard let groups = try? await item.asset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: Locale.preferredLanguages),
+              !groups.isEmpty else { return }
+        var found: [PlayerChapter] = []
+        for (index, group) in groups.enumerated() {
+            let titleItem = AVMetadataItem.metadataItems(from: group.items, filteredByIdentifier: .commonIdentifierTitle).first
+            let title = (try? await titleItem?.load(.stringValue)) ?? nil
+            found.append(PlayerChapter(title: title ?? "Chapter \(index + 1)", time: group.timeRange.start.seconds))
+        }
+        if request.playbackKey == key { embeddedChapters = found }
+    }
+
+    func seek(to chapter: PlayerChapter) {
+        player.seek(to: CMTime(seconds: chapter.time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        showControls()
+    }
+
+    /// The chapter playing now, for the checkmark in the menu.
+    var currentChapter: PlayerChapter? { chapters.last { $0.time <= position + 0.5 } }
+
+    // MARK: Controls
+
+    func showControls() {
+        controlsVisible = true
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard let self, !Task.isCancelled, self.player.timeControlStatus == .playing else { return }
+            self.controlsVisible = false
+        }
+    }
+
+    func toggleControls() {
+        if controlsVisible { hideTask?.cancel(); controlsVisible = false } else { showControls() }
     }
 
     // MARK: Skip Intro
@@ -292,8 +433,11 @@ final class PlayerController {
         player.pause()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let tickObserver { player.removeTimeObserver(tickObserver) }
+        if let subtitleObserver { player.removeTimeObserver(subtitleObserver) }
         timeObserver = nil
         tickObserver = nil
+        subtitleObserver = nil
+        hideTask?.cancel()
         statusObservation?.invalidate()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
@@ -304,6 +448,12 @@ final class PlayerController {
 
     /// Links that hand the stream to another player app.
     var externalPlayers: [ExternalPlayer] { ExternalPlayer.options(for: request.url) }
+}
+
+struct PlayerChapter: Hashable, Identifiable {
+    var title: String
+    var time: Double
+    var id: Double { time }
 }
 
 /// Skip Intro and Up Next, drawn over the system player with system components.
@@ -424,16 +574,79 @@ enum NativePlayer {
 }
 
 /// Keeps the playback session alive for as long as the player (or its Picture in Picture window) is up.
-final class NativePlayerViewController: AVPlayerViewController, AVPlayerViewControllerDelegate {
+final class NativePlayerViewController: AVPlayerViewController, AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
     var controller: PlayerController?
     private var pictureInPictureActive = false
     private weak var restoreFrom: UIViewController?
+    private var subtitleHost: UIView?
+    private var optionsHost: UIView?
+    private var videoBoundsObservation: NSKeyValueObservation?
 
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
         installOverlay()
+        installSubtitles()
+        installOptions()
     }
+
+    /// Subtitles sit in the content overlay (under the system controls), over the picture itself.
+    private func installSubtitles() {
+        guard let controller, let overlay = contentOverlayView else { return }
+        let host = UIHostingController(rootView: SubtitleLayer(controller: controller))
+        host.view.backgroundColor = .clear
+        host.view.isUserInteractionEnabled = false
+        addChild(host)
+        overlay.addSubview(host.view)
+        host.didMove(toParent: self)
+        subtitleHost = host.view
+        videoBoundsObservation = observe(\.videoBounds, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.layoutSubtitles() }
+        }
+    }
+
+    private func layoutSubtitles() {
+        guard let host = subtitleHost, let overlay = contentOverlayView else { return }
+        let video = videoBounds
+        host.frame = video.isEmpty ? overlay.bounds : overlay.convert(video, from: view)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutSubtitles()
+    }
+
+    /// The options button, top right beside the volume control. It shows and hides with taps, like
+    /// the system controls around it.
+    private func installOptions() {
+        guard let controller else { return }
+        let host = UIHostingController(rootView: PlayerOptionsOverlay(controller: controller))
+        host.sizingOptions = .intrinsicContentSize
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        addChild(host)
+        view.addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 0),
+            host.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -64),
+        ])
+        host.didMove(toParent: self)
+        optionsHost = host.view
+        let tap = UITapGestureRecognizer(target: self, action: #selector(playerTapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        view.addGestureRecognizer(tap)
+    }
+
+    @objc private func playerTapped() { controller?.toggleControls() }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let options = optionsHost, let touched = touch.view else { return true }
+        return !touched.isDescendant(of: options)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     /// Skip Intro / Up Next float above the system controls, bottom-right, in a hosting view sized to
     /// its content so the rest of the screen still reaches the player.
@@ -497,9 +710,14 @@ struct PlayerView: View {
         Group {
             if let controller {
                 SystemPlayerView(player: controller.player)
+                    .overlay { SubtitleLayer(controller: controller).padding(.bottom, 50) }
                     .overlay(alignment: .bottomTrailing) {
                         PlayerOverlay(controller: controller).padding(.bottom, 60)
                     }
+                    .overlay(alignment: .topTrailing) {
+                        PlayerOptionsOverlay(controller: controller).padding(16)
+                    }
+                    .onContinuousHover { _ in controller.showControls() }
             } else {
                 Color.black
             }
