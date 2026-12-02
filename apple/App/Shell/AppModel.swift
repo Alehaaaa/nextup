@@ -196,7 +196,13 @@ final class AppModel {
 
         // Providers start at once, in the background; addons come first in the list.
         let providerStream = includeProviders ? providers.searchEach(query) : AsyncStream { $0.finish() }
-        var lookup = await Self.addonStreams(client: client, addons: addonsCopy, type: item.kind.stremioType, id: videoID)
+        var lookup = StreamLookup(streams: [], failedAddons: [], askedAddons: 0)
+        if let cached = addonStreamCache[Self.streamCacheKey(target)], Date().timeIntervalSince(cached.date) < 300 {
+            lookup = await cached.task.value
+        }
+        if lookup.streams.isEmpty {
+            lookup = await Self.addonStreams(client: client, addons: addonsCopy, type: item.kind.stremioType, id: videoID)
+        }
         lookup.askedAddons += engineCount
         var pending = engineCount
         update(lookup, pending)
@@ -218,6 +224,31 @@ final class AppModel {
         }
         Log.info("\(item.title) \(target.season.map { "S\($0)" } ?? "")\(target.episode.map { "E\($0)" } ?? ""): \(lookup.streams.count) sources, \(fromProviders) from providers in \(String(format: "%.1f", Date().timeIntervalSince(started))) s, failed: \(lookup.failedAddons.joined(separator: ", "))", "sources")
         return lookup
+    }
+
+    /// Addon answers fetched ahead of time (when a title page opens), kept for five minutes.
+    @ObservationIgnored private var addonStreamCache: [String: (date: Date, task: Task<StreamLookup, Never>)] = [:]
+
+    private static func streamCacheKey(_ target: SourceTarget) -> String {
+        "\(target.item.id):\(target.season ?? 0):\(target.episode ?? 0)"
+    }
+
+    /// Starts asking the addons for a title's sources in the background, so Play finds them ready.
+    func prefetchStreams(for target: SourceTarget) {
+        let key = Self.streamCacheKey(target)
+        if let cached = addonStreamCache[key], Date().timeIntervalSince(cached.date) < 300 { return }
+        addonStreamCache = addonStreamCache.filter { Date().timeIntervalSince($0.value.date) < 300 }
+        let client = addonClient, addons = self.addons, tmdb = self.tmdb
+        var item = target.item
+        let season = target.season, episode = target.episode
+        let task = Task<StreamLookup, Never> {
+            if item.imdbID == nil, let tmdbID = item.tmdbID, tmdb.isConfigured {
+                item.imdbID = try? await tmdb.externalIMDbID(kind: item.kind, tmdbID: tmdbID)
+            }
+            let id = item.imdbID.map { AddonClient.videoID(imdbID: $0, season: season, episode: episode) }
+            return await Self.addonStreams(client: client, addons: addons, type: item.kind.stremioType, id: id)
+        }
+        addonStreamCache[key] = (Date(), task)
     }
 
     nonisolated private static func addonStreams(client: AddonClient, addons: [InstalledAddon], type: String, id: String?) async -> StreamLookup {

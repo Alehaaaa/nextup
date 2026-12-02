@@ -319,19 +319,18 @@ struct TitleDetailView: View {
         return ("Resume", nil)
     }
 
-    private func playPrimary() {
-        guard item.kind == .series else {
-            open(SourceTarget(item: item))
-            return
-        }
+    private func playPrimary() { open(primaryTarget) }
+
+    /// What Play opens: the movie, or the episode to resume or start with.
+    private var primaryTarget: SourceTarget {
+        guard item.kind == .series else { return SourceTarget(item: item) }
         if let entry = resumeEntry, let s = entry.season, let e = entry.episode {
             let next = entry.isFinished ? e + 1 : e
             let title = episodes.first { $0.season == s && $0.number == next }?.title
-            open(SourceTarget(item: item, season: s, episode: next, episodeTitle: title))
-        } else {
-            let first = episodes.first
-            open(SourceTarget(item: item, season: first?.season ?? 1, episode: first?.number ?? 1, episodeTitle: first?.title))
+            return SourceTarget(item: item, season: s, episode: next, episodeTitle: title)
         }
+        let first = episodes.first
+        return SourceTarget(item: item, season: first?.season ?? 1, episode: first?.number ?? 1, episodeTitle: first?.title)
     }
 
     /// Downloaded files play straight away, offline; everything else goes through the sources sheet.
@@ -507,6 +506,8 @@ struct TitleDetailView: View {
             else if let first = seasonNumbers.first { season = first }
             await loadEpisodes()
         }
+        // Ask the addons now, so Play and the sources sheet open with their answers ready.
+        model.prefetchStreams(for: primaryTarget)
     }
 
     private func loadEpisodes() async {
