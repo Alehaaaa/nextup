@@ -19,7 +19,7 @@ final class ReelsFeed {
     private(set) var isLoading = false
     private(set) var message: String?
 
-    @ObservationIgnored private var urls: [String: URL] = [:]
+    @ObservationIgnored private var assets: [String: AVAsset] = [:]
     @ObservationIgnored private var resolving: Set<String> = []
     @ObservationIgnored private var seenTitles: Set<String> = []
     @ObservationIgnored private var page = 1
@@ -27,7 +27,7 @@ final class ReelsFeed {
 
     private static let lists: [TMDBClient.ListKind] = [.trendingMovies, .trendingSeries, .popularMovies, .popularSeries]
 
-    func url(for reel: Reel) -> URL? { urls[reel.clipKey] }
+    func asset(for reel: Reel) -> AVAsset? { assets[reel.clipKey] }
     func hasFailed(_ reel: Reel) -> Bool { failed.contains(reel.clipKey) }
 
     func loadMore(tmdb: TMDBClient) async {
@@ -95,14 +95,14 @@ final class ReelsFeed {
     }
 
     private func resolve(_ reel: Reel) async {
-        guard urls[reel.clipKey] == nil, !failed.contains(reel.clipKey), resolving.insert(reel.clipKey).inserted else { return }
+        guard assets[reel.clipKey] == nil, !failed.contains(reel.clipKey), resolving.insert(reel.clipKey).inserted else { return }
         defer { resolving.remove(reel.clipKey) }
-        // Apple's player needs HLS or a progressive file (YouTube's own streams, or IMDb's trailer);
-        // Cobalt's relay tunnels can't be opened by it.
-        if let stream = await YouTubeClient.shared.resolve(videoID: reel.clipKey) {
-            urls[reel.clipKey] = stream.url
+        // YouTube through YouTubeKit (HD video and audio joined), else IMDb's trailer file, else
+        // the page shows YouTube's embedded player.
+        if let asset = await YouTubePlayback.asset(videoID: reel.clipKey) {
+            assets[reel.clipKey] = asset
         } else if let imdb = reel.item.imdbID, let stream = await IMDbTrailer.resolve(imdbID: imdb) {
-            urls[reel.clipKey] = stream.url
+            assets[reel.clipKey] = AVURLAsset(url: stream.url)
         } else {
             failed.insert(reel.clipKey)
         }
@@ -121,7 +121,7 @@ struct ReelsView: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(feed.reels) { reel in
-                    ReelPage(reel: reel, url: feed.url(for: reel), failed: feed.hasFailed(reel), isCurrent: current == reel.id)
+                    ReelPage(reel: reel, asset: feed.asset(for: reel), failed: feed.hasFailed(reel), isCurrent: current == reel.id)
                         .containerRelativeFrame([.horizontal, .vertical])
                         .id(reel.id)
                         .onAppear {
@@ -161,7 +161,7 @@ struct ReelsView: View {
 private struct ReelPage: View {
     @Environment(AppModel.self) private var model
     let reel: Reel
-    let url: URL?
+    let asset: AVAsset?
     let failed: Bool
     let isCurrent: Bool
     @State private var player: AVPlayer?
@@ -182,9 +182,10 @@ private struct ReelPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             }
-            if failed {
-                Label("This clip isn't available.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(.secondary)
+            if failed && isCurrent {
+                // YouTube's embedded player when no stream could be opened directly.
+                YouTubeEmbedView(videoID: reel.clipKey)
+                    .aspectRatio(16 / 9, contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
@@ -226,19 +227,19 @@ private struct ReelPage: View {
         .clipped()
         .contextMenu { TitleContextMenu(item: reel.item) }
         .onChange(of: isCurrent, initial: true) { _, now in now ? start() : stop() }
-        .onChange(of: url) { _, _ in if isCurrent { start() } }
+        .onChange(of: asset) { _, _ in if isCurrent { start() } }
         .onDisappear { stop() }
     }
 
     private func start() {
-        guard let url else { return }
+        guard let asset else { return }
         if player == nil {
             #if os(iOS)
             // Play with sound even when the ring switch is on silent.
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try? AVAudioSession.sharedInstance().setActive(true)
             #endif
-            let player = AVPlayer(url: url)
+            let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             player.isMuted = false
             player.actionAtItemEnd = .none
             looper = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,

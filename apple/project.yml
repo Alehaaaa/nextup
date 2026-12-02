@@ -15,6 +15,10 @@ packages:
   MPVKit:
     url: https://github.com/mpvkit/MPVKit.git
     from: 0.39.0
+  # YouTube streams for trailers, Clips and the YouTube feed (maintained yt-dlp-style extractor).
+  YouTubeKit:
+    url: https://github.com/alexeichhorn/YouTubeKit.git
+    from: 0.4.9
 
 settings:
   base:
@@ -36,6 +40,7 @@ targetTemplates:
       - package: NextupKit
       - package: MPVKit
         product: MPVKit
+      - package: YouTubeKit
     settings:
       base:
         PRODUCT_NAME: Nextup

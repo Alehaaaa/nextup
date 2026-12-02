@@ -37,6 +37,8 @@ public actor YouTubeClient {
     private let http: HTTPClient
     private let cobalt: CobaltClient
     private var cache: [String: (stream: VideoStream, at: Date)] = [:]
+    /// YouTube's anonymous visitor id. Player requests without one are more often asked to sign in.
+    private var visitorData: String?
 
     public init(http: HTTPClient = .shared, cobalt: CobaltClient = CobaltClient()) {
         self.http = http
@@ -57,6 +59,9 @@ public actor YouTubeClient {
     static let androidVR = Client(name: "ANDROID_VR", id: "28", version: "1.62.27",
                                   userAgent: "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
                                   extra: ["deviceMake": "Oculus", "deviceModel": "Quest 3", "osName": "Android", "osVersion": "12L", "androidSdkVersion": 32])
+    static let tv = Client(name: "TVHTML5", id: "7", version: "7.20250923.13.00",
+                           userAgent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+                           extra: [:])
     static let web = Client(name: "WEB", id: "1", version: "2.20250101.00.00",
                             userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
                             extra: [:])
@@ -64,18 +69,25 @@ public actor YouTubeClient {
     private func innertube(_ endpoint: String, client: Client, body: [String: Any]) async throws -> [String: Any] {
         var context = ["clientName": client.name, "clientVersion": client.version, "hl": "en", "gl": "US"] as [String: Any]
         context.merge(client.extra) { $1 }
+        if let visitorData { context["visitorData"] = visitorData }
         var payload = body
         payload["context"] = ["client": context]
         let data = try JSONSerialization.data(withJSONObject: payload)
         let url = try URL.build("https://www.youtube.com/youtubei/v1/\(endpoint)", query: ["prettyPrint": "false"])
-        let (response, status) = try await http.data("POST", url, headers: [
+        var headers = [
             "User-Agent": client.userAgent,
             "X-YouTube-Client-Name": client.id,
             "X-YouTube-Client-Version": client.version,
             "Origin": "https://www.youtube.com",
-        ], body: .json(data), timeout: 12)
+        ]
+        if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
+        let (response, status) = try await http.data("POST", url, headers: headers, body: .json(data), timeout: 12)
         guard (200..<300).contains(status.statusCode) else { throw HTTPError.status(status.statusCode, "") }
-        return (try JSONSerialization.jsonObject(with: response)) as? [String: Any] ?? [:]
+        let json = (try JSONSerialization.jsonObject(with: response)) as? [String: Any] ?? [:]
+        if visitorData == nil, let fresh = (json["responseContext"] as? [String: Any])?["visitorData"] as? String, !fresh.isEmpty {
+            visitorData = fresh
+        }
+        return json
     }
 
     // MARK: Playing
@@ -86,22 +98,44 @@ public actor YouTubeClient {
         if let hit = cache[videoID], Date().timeIntervalSince(hit.at) < 3 * 3600, allowRelay || !hit.stream.isRelay { return hit.stream }
         let body: [String: Any] = ["videoId": videoID, "contentCheckOk": true, "racyCheckOk": true]
 
-        var found: VideoStream?
-        if let player = try? await innertube("player", client: Self.iOS, body: body), Self.playable(player),
-           let streaming = player["streamingData"] as? [String: Any],
-           let hls = (streaming["hlsManifestUrl"] as? String).flatMap(URL.init(string:)) {
-            found = VideoStream(url: hls, height: maxHeight)
+        if visitorData == nil {
+            // Any answer carries a visitor id; the lightest is the visitor_id endpoint itself.
+            _ = try? await innertube("visitor_id", client: Self.web, body: [:])
         }
-        if found == nil, let player = try? await innertube("player", client: Self.androidVR, body: body), Self.playable(player) {
-            found = Self.bestProgressive(player, maxHeight: maxHeight)
+
+        var found: VideoStream?
+        var reasons: [String] = []
+        for client in [Self.androidVR, Self.iOS, Self.tv] where found == nil {
+            do {
+                let player = try await innertube("player", client: client, body: body)
+                guard Self.playable(player) else {
+                    reasons.append("\(client.name): \(Self.reason(player))")
+                    continue
+                }
+                let streaming = player["streamingData"] as? [String: Any]
+                if let hls = (streaming?["hlsManifestUrl"] as? String).flatMap(URL.init(string:)) {
+                    found = VideoStream(url: hls, height: maxHeight)
+                } else if let progressive = Self.bestProgressive(player, maxHeight: maxHeight) {
+                    found = progressive
+                } else {
+                    reasons.append("\(client.name): no direct formats")
+                }
+            } catch {
+                reasons.append("\(client.name): \(Log.describe(error))")
+            }
         }
         if found == nil, allowRelay, let url = await cobalt.resolve(videoID: videoID, maxHeight: maxHeight) {
             found = VideoStream(url: url, height: maxHeight, isRelay: true)
         }
         if let found { cache[videoID] = (found, Date()) } else {
-            Log.error("YouTube \(videoID): no playable stream", "youtube")
+            Log.error("YouTube \(videoID): no playable stream (\(reasons.joined(separator: "; ")))", "youtube")
         }
         return found
+    }
+
+    static func reason(_ player: [String: Any]) -> String {
+        let status = player["playabilityStatus"] as? [String: Any]
+        return [status?["status"] as? String, status?["reason"] as? String].compactMap { $0 }.joined(separator: " ")
     }
 
     static func playable(_ player: [String: Any]) -> Bool {

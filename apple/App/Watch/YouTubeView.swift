@@ -71,16 +71,7 @@ struct YouTubeView: View {
     }
 
     private func open(_ video: YouTubeVideo) {
-        guard opening == nil else { return }
-        opening = video.id
-        Task {
-            defer { opening = nil }
-            if let stream = await YouTubeClient.shared.resolve(videoID: video.id) {
-                playing = InAppVideo(url: stream.url, title: video.title)
-            } else {
-                failure = "YouTube didn't give a stream this player can open. Try another video, or open it in YouTube."
-            }
-        }
+        playing = InAppVideo(youTubeID: video.id, title: video.title)
     }
 }
 

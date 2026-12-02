@@ -97,8 +97,9 @@ struct TitleDetailView: View {
         loadingTrailer = true
         Task {
             defer { loadingTrailer = false }
-            if let stream = await model.trailerStream(youTubeKey: detail?.trailerYouTubeKey, imdbID: item.imdbID ?? detail?.item.imdbID) {
-                trailer = InAppVideo(url: stream.url, title: "\(item.title) Trailer")
+            if let video = await model.trailerVideo(title: item.title, youTubeKey: detail?.trailerYouTubeKey,
+                                                   imdbID: item.imdbID ?? detail?.item.imdbID) {
+                trailer = video
             } else {
                 trailerMessage = "The trailer couldn't be loaded right now."
             }
