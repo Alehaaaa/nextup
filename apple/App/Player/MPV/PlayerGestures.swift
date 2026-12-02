@@ -7,7 +7,8 @@ import MediaPlayer
 
 /// The touch layer over the picture, as in the original Nextup app:
 /// - tap shows or hides the controls;
-/// - swipe up or down on the left half for screen brightness, on the right half for the device volume;
+/// - swipe up or down on the left third for screen brightness, on the right third for the device volume
+///   (the middle third ignores vertical swipes);
 /// - swipe left or right to seek (up to two minutes across the screen), applied on release.
 /// Swipes that start within 24 points of a side edge are left to the system.
 struct PlayerGestures: View {
@@ -52,12 +53,15 @@ struct PlayerGestures: View {
                 guard session.duration > 0 else { ignored = true; return }
                 mode = .seek
                 startValue = session.position
-            } else if x < size.width / 2 {
+            } else if x < size.width / 3 {
                 mode = .brightness
                 startValue = Screen.brightness
-            } else {
+            } else if x > size.width * 2 / 3 {
                 mode = .volume
                 startValue = SystemVolume.current
+            } else {
+                ignored = true  // The middle third does nothing on vertical swipes.
+                return
             }
         }
         guard let mode, !ignored else { return }
