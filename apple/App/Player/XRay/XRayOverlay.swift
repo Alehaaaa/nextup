@@ -187,19 +187,20 @@ struct XRayOverlay: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topTrailing) {
             Color.clear
             if visible {
                 let people = controller.people(at: context.position, wholeScene: context.isPaused)
                 let songs = controller.songs(at: context.position)
                 let facts = context.isPaused ? controller.facts(at: context.position) : []
                 if !people.isEmpty || !songs.isEmpty || !facts.isEmpty {
+                    // X-Ray sits on the right; the title/info block sits bottom-left.
                     XRayCard(heading: controller.title == nil ? "In This Episode" : "X-Ray", people: people,
                              songs: songs, facts: facts, expanded: context.isPaused, controller: controller, footer: footer)
-                        .padding(.leading)
+                        .padding(.trailing)
                         .padding(.top, 72)
                         .padding(.bottom, 132)
-                        .frame(maxHeight: .infinity, alignment: .topLeading)
+                        .frame(maxHeight: .infinity, alignment: .topTrailing)
                         .transition(.opacity)
                 }
             }
