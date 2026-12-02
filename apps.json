@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/ff4523e5c1727844c26df8672f66e1cff278d833/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/34d06214be7a182f15bb832bda7018f9320e06f1/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/ff4523e5c1727844c26df8672f66e1cff278d833/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/34d06214be7a182f15bb832bda7018f9320e06f1/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.32",
+          "buildVersion": "202612021225",
+          "date": "2026-12-02T12:29:27Z",
+          "localizedDescription": "What's new:\n• Title page: where to watch; Trakt calendar as an Airing Soon row and Discover source (34d06214)\n• Player: mpv plays everything, with Picture in Picture, AirPlay, Skip Intro, Up Next and an overlay hook (e2e44115)\n\nBuild 202612021225 from swift@34d0621\nhttps://github.com/Alehaaaa/nextup/compare/ff4523e...34d0621",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-32-34d0621/nextup-native-ios-32-34d0621.ipa",
+          "size": 15463070,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.29",
           "buildVersion": "202612021213",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Name the native SideStore source Nextup Swift (2cdf3f21)\n\nBuild 202611270546 from swift@2cdf3f2\nhttps://github.com/Alehaaaa/nextup/compare/8acf70e...2cdf3f2",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-13-2cdf3f2/nextup-native-ios-13-2cdf3f2.ipa",
           "size": 2674115,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.0",
-          "buildVersion": "202611270544",
-          "date": "2026-11-27T05:46:49Z",
-          "localizedDescription": "What's new:\n• Providers from the Flutter app, torrent search, download options, title layout fix (8acf70ea)\n\nBuild 202611270544 from swift@8acf70e\nhttps://github.com/Alehaaaa/nextup/compare/c089bda...8acf70e",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-12-8acf70e/nextup-native-ios-12-8acf70e.ipa",
-          "size": 2674116,
           "minOSVersion": "26.0"
         }
       ],
