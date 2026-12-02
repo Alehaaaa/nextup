@@ -22,8 +22,10 @@ public struct AllDebridClient: DebridProvider {
         let error: Failure?
     }
 
-    private func call<T: Decodable>(_ type: T.Type, _ method: String, _ path: String, form: [String: String] = [:]) async throws -> T {
-        let (data, response) = try await http.data(method, try URL.build("\(base)/\(path)"), headers: auth,
+    private func call<T: Decodable>(_ type: T.Type, _ method: String, _ path: String, form: [String: String] = [:],
+                                    version: String = "v4") async throws -> T {
+        let root = base.replacingOccurrences(of: "/v4", with: "/\(version)")
+        let (data, response) = try await http.data(method, try URL.build("\(root)/\(path)"), headers: auth,
                                                    body: form.isEmpty ? .none : .form(form), timeout: 30)
         guard let envelope = try? JSONDecoder().decode(Envelope<T>.self, from: data) else {
             throw DebridError.provider("AllDebrid returned an invalid response (\(response.statusCode)).")
@@ -144,6 +146,8 @@ extension AllDebridClient: DebridCloud {
             // A list normally, but some API versions key it by id.
             if let list = try? container.decode([Magnet].self, forKey: .magnets) {
                 magnets = list
+            } else if let single = try? container.decode(Magnet.self, forKey: .magnets) {
+                magnets = [single]
             } else if let keyed = try? container.decode([String: Magnet].self, forKey: .magnets) {
                 magnets = Array(keyed.values)
             } else {
@@ -153,7 +157,8 @@ extension AllDebridClient: DebridCloud {
     }
 
     public func cloudItems() async throws -> [CloudItem] {
-        let status = try await call(Status.self, "GET", "magnet/status")
+        // magnet/status only exists on v4.1 now; v4 answers "endpoint discontinued".
+        let status = try await call(Status.self, "POST", "magnet/status", version: "v4.1")
         return status.magnets.map { magnet in
             let size = magnet.size ?? 0
             let ready = magnet.statusCode == 4
