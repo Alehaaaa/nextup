@@ -134,7 +134,9 @@ private struct HeroPage: View {
         #if os(macOS)
         return 560
         #else
-        return UIDevice.current.userInterfaceIdiom == .pad ? 620 : 600
+        // Tall enough that the artwork's top clears the status bar and the glass toolbar and the
+        // subject sits in the open, as when the page is pulled down.
+        return UIDevice.current.userInterfaceIdiom == .pad ? 720 : 700
         #endif
     }
 
