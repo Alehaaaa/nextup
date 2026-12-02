@@ -11,6 +11,7 @@ enum HomeRowKind: Hashable {
     case favorites
     case traktPaused
     case traktWatchlist
+    case traktCalendar
     case addon(addonID: String, type: String, catalogID: String)
     case tmdb(TMDBClient.ListKind)
 }
@@ -33,6 +34,7 @@ struct HomeRowSpec: Identifiable, Hashable {
         case .favorites: return .favorites
         case .traktPaused: return .traktPaused
         case .traktWatchlist: return .traktWatchlist
+        case .traktCalendar: return .traktCalendar
         case .addon(let addonID, let type, let catalogID): return .addonCatalog(addonID: addonID, type: type, catalogID: catalogID)
         case .tmdb(let list): return .tmdbList(list.rawValue)
         }
@@ -66,6 +68,8 @@ extension AppModel {
                                 defaultOn: true, group: "My Lists"))
         rows.append(HomeRowSpec(id: "fav:titles", title: "Favorites", kind: .favorites, defaultOn: true, group: "My Lists"))
         if trakt.isSignedIn {
+            rows.append(HomeRowSpec(id: "upcoming:airing", title: "Airing Soon", tag: "Trakt", kind: .traktCalendar,
+                                    defaultOn: true, group: "Upcoming"))
             rows.append(HomeRowSpec(id: "trakt:watchlist", title: "Watchlist", tag: "Trakt", kind: .traktWatchlist,
                                     defaultOn: false, group: "Trakt"))
         }
@@ -154,6 +158,16 @@ struct HomeRowView: View {
                         .contextMenu { TitleContextMenu(item: entry.item) }
                     }
                 }
+            case .traktCalendar:
+                if !state.upcoming.isEmpty {
+                    rail(state.upcoming) { entry in
+                        NavigationLink(value: entry.item) {
+                            WideCard(item: entry.item, caption: entry.caption)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { TitleContextMenu(item: entry.item) }
+                    }
+                }
             case .top10:
                 if !items.isEmpty {
                     rail(Array(items.prefix(10).enumerated().map { RankedItem(rank: $0.offset + 1, item: $0.element) })) { entry in
@@ -230,6 +244,9 @@ struct HomeRowView: View {
         case .top10:
             do { state.items = Array(try await model.tmdb.trendingToday().prefix(10)) }
             catch { Log.error("Top 10: \(Log.describe(error))", "home") }
+        case .traktCalendar:
+            do { state.upcoming = try await model.traktCalendar() }
+            catch { Log.error("Trakt calendar: \(Log.describe(error))", "home") }
         case .traktWatchlist:
             do { state.items = try await model.traktWatchlistItems() }
             catch { Log.error("Trakt watchlist: \(Log.describe(error))", "home") }
@@ -282,6 +299,7 @@ struct HomeRowView: View {
 struct HomeRowState {
     var items: [MediaItem] = []
     var paused: [TraktPausedEntry] = []
+    var upcoming: [CalendarItem] = []
     var page = 0
     var served = 0
     var hasMore = true

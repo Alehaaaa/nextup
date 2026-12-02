@@ -21,7 +21,47 @@ struct TraktPausedEntry: Identifiable, Hashable {
     }
 }
 
+/// An upcoming episode from the Trakt calendar.
+struct CalendarItem: Identifiable, Hashable {
+    var item: MediaItem
+    var season: Int
+    var episode: Int
+    var episodeTitle: String?
+    var airDate: Date?
+    var id: String { "\(item.id):\(season):\(episode)" }
+
+    var caption: String {
+        var parts = [String(format: "S%02dE%02d", season, episode)]
+        if let airDate {
+            let calendar = Calendar.current
+            if calendar.isDateInToday(airDate) { parts.append("Today") }
+            else if calendar.isDateInTomorrow(airDate) { parts.append("Tomorrow") }
+            else { parts.append(airDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) }
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
 extension AppModel {
+    /// Episodes of followed shows airing in the next two weeks, soonest first. Only the next
+    /// episode of each show is kept.
+    func traktCalendar() async throws -> [CalendarItem] {
+        guard trakt.isSignedIn else { return [] }
+        var seen = Set<String>()
+        var items: [CalendarItem] = try await trakt.calendar()
+            .sorted { ($0.first_aired ?? .distantFuture) < ($1.first_aired ?? .distantFuture) }
+            .compactMap { entry in
+                let show = MediaItem(kind: .series, tmdbID: entry.show.ids.tmdb, imdbID: entry.show.ids.imdb,
+                                     title: entry.show.title, year: entry.show.year)
+                guard seen.insert(show.id).inserted else { return nil }
+                return CalendarItem(item: show, season: entry.episode.season, episode: entry.episode.number,
+                                    episodeTitle: entry.episode.title, airDate: entry.first_aired)
+            }
+        let withArt = await tmdb.withArtwork(items.map(\.item))
+        for index in items.indices { items[index].item = withArt[index] }
+        return items
+    }
+
     /// The Trakt watchlist as titles, newest additions first (Trakt's order).
     func traktWatchlistItems() async throws -> [MediaItem] {
         guard trakt.isSignedIn else { return [] }

@@ -147,6 +147,27 @@ public final class TraktClient: @unchecked Sendable {
         try await http.json([WatchlistItem].self, "GET", try URL.build("\(base)/sync/watchlist"), headers: try await headers())
     }
 
+    public struct CalendarEntry: Decodable, Hashable, Sendable {
+        public var first_aired: Date?
+        public var episode: EpisodeRef
+        public var show: Title
+    }
+
+    /// Episodes of the shows you follow airing from `start` for `days` days (Trakt's calendar).
+    public func calendar(from start: Date = Date(), days: Int = 14) async throws -> [CalendarEntry] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { d in
+            let s = try d.singleValueContainer().decode(String.self)
+            return ISO8601DateFormatter.flexible.date(from: s) ?? Date()
+        }
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = TimeZone(identifier: "UTC")
+        day.dateFormat = "yyyy-MM-dd"
+        let url = try URL.build("\(base)/calendars/my/shows/\(day.string(from: start))/\(max(1, min(days, 31)))")
+        return try await http.json([CalendarEntry].self, "GET", url, headers: try await headers(), decoder: decoder)
+    }
+
     public enum ScrobbleAction: String, Sendable { case start, pause, stop }
 
     /// Reports playback. `progress` is 0…100. Trakt marks the item watched on `stop` above 80%.

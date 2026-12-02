@@ -29,7 +29,7 @@ struct DiscoverView: View {
         if model.hasTMDB { mine.append(.tmdbDiscover) }
         mine += [.continueWatching, .watchlist, .favorites]
         var sections = [SourceGroup(name: "Nextup", sources: mine)]
-        if model.trakt.isSignedIn { sections.append(SourceGroup(name: "Trakt", sources: [.traktPaused, .traktWatchlist])) }
+        if model.trakt.isSignedIn { sections.append(SourceGroup(name: "Trakt", sources: [.traktPaused, .traktCalendar, .traktWatchlist])) }
         var byAddon: [SourceGroup] = []
         for entry in model.browsableCatalogs {
             let source = BrowseSource.addonCatalog(addonID: entry.addon.id, type: entry.catalog.type, catalogID: entry.catalog.id)
@@ -77,6 +77,7 @@ struct DiscoverView: View {
         case .continueWatching: return "Continue Watching"
         case .traktPaused: return "Trakt · Paused"
         case .traktWatchlist: return "Trakt · Watchlist"
+        case .traktCalendar: return "Trakt · Airing Soon"
         default: return source.title(in: model)
         }
     }

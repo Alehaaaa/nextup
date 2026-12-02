@@ -23,6 +23,8 @@ enum BrowseSource: Hashable, Codable {
     case favorites
     case traktWatchlist
     case traktPaused
+    /// Episodes of followed shows airing soon (Trakt calendar).
+    case traktCalendar
 
     var isTMDBDiscover: Bool {
         switch self {
@@ -78,6 +80,7 @@ enum BrowseSource: Hashable, Codable {
         case .favorites: return "Favorites"
         case .traktWatchlist: return "Trakt Watchlist"
         case .traktPaused: return "Paused on Trakt"
+        case .traktCalendar: return "Airing Soon"
         }
     }
 

@@ -19,6 +19,7 @@ struct TitleDetailView: View {
     @State private var error: String?
     @State private var overviewExpanded = false
     @State private var collection: CollectionDetail?
+    @State private var providers: WatchProviders?
 
     init(item: MediaItem) {
         _item = State(initialValue: item)
@@ -44,6 +45,9 @@ struct TitleDetailView: View {
                             .buttonStyle(.plain)
                             .contextMenu { TitleContextMenu(item: part) }
                     }
+                }
+                if let providers, !providers.isEmpty {
+                    WhereToWatchSection(providers: providers).padding(.horizontal, Theme.gutter)
                 }
                 if let detail { AboutTitleSection(item: item, detail: detail).padding(.horizontal, Theme.gutter) }
                 if let similar = detail?.similar, !similar.isEmpty {
@@ -484,6 +488,8 @@ struct TitleDetailView: View {
                     if let ref = loaded.collection {
                         collection = try? await tmdb.collection(id: ref.id)
                     }
+                    providers = try? await tmdb.watchProviders(kind: item.kind, tmdbID: id,
+                                                               region: Locale.current.region?.identifier ?? "US")
                     let keepIMDb = item.imdbID
                     item = loaded.item
                     if item.imdbID == nil { item.imdbID = keepIMDb }
@@ -669,5 +675,48 @@ private struct AboutTitleSection: View {
         if let budget = detail.budget { rows.append(("Budget", budget.formatted(.currency(code: "USD").precision(.fractionLength(0))))) }
         if let revenue = detail.revenue { rows.append(("Box office", revenue.formatted(.currency(code: "USD").precision(.fractionLength(0))))) }
         return rows
+    }
+}
+
+/// Streaming services, free options, rentals and purchases in the user's region (TMDB, data
+/// from JustWatch). Each logo opens TMDB's page, which links on to the service.
+private struct WhereToWatchSection: View {
+    let providers: WatchProviders
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Where to Watch").font(.title3.weight(.bold))
+            ForEach(providers.groups) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 14) {
+                            ForEach(group.providers) { provider in
+                                logo(provider)
+                            }
+                        }
+                    }
+                    .scrollClipDisabled()
+                }
+            }
+            Text("Availability from JustWatch via TMDB.").font(.caption).foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: 820, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func logo(_ provider: TMDBRef) -> some View {
+        let content = VStack(spacing: 6) {
+            ArtworkImage(url: provider.imageURL)
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(provider.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(width: 72)
+        if let link = providers.link {
+            Link(destination: link) { content }.buttonStyle(.plain)
+        } else {
+            content
+        }
     }
 }

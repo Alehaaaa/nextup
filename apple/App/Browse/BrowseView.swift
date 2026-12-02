@@ -30,6 +30,8 @@ struct BrowseView: View {
     @State private var person: PersonDetail?
     @State private var collection: CollectionDetail?
     @State private var roles: [String: String] = [:]
+    /// Captions that replace year and rating (an episode and its air date).
+    @State private var captions: [String: String] = [:]
 
     init(source: BrowseSource, title: String? = nil) {
         self.source = source
@@ -100,7 +102,7 @@ struct BrowseView: View {
         case .continueWatching: return "Titles you start watching show up here."
         case .watchlist: return "Add titles to your watchlist from their page or by holding a poster."
         case .favorites: return "Titles you mark as favorites show up here."
-        case .traktWatchlist, .traktPaused: return model.trakt.isSignedIn ? "Nothing on Trakt yet." : "Sign in to Trakt in Settings."
+        case .traktWatchlist, .traktPaused, .traktCalendar: return model.trakt.isSignedIn ? "Nothing on Trakt yet." : "Sign in to Trakt in Settings."
         default:
             if source.isTMDBDiscover || source == .top10, !model.tmdb.isConfigured { return "Add a TMDB token in Settings to browse." }
             return "No titles match these filters."
@@ -108,6 +110,7 @@ struct BrowseView: View {
     }
 
     private func caption(for item: MediaItem) -> String? {
+        if let caption = captions[item.id] { return caption }
         if let role = roles[item.id], !role.isEmpty {
             return [item.year.map(String.init), role].compactMap { $0 }.joined(separator: " · ")
         }
@@ -302,7 +305,13 @@ struct BrowseView: View {
         case .traktWatchlist:
             return BrowsePage(items: try await model.traktWatchlistItems(), hasMore: false)
         case .traktPaused:
-            return BrowsePage(items: try await model.traktPaused().map(\.item), hasMore: false)
+            let entries = try await model.traktPaused()
+            captions = Dictionary(entries.map { ($0.item.id, $0.caption) }, uniquingKeysWith: { first, _ in first })
+            return BrowsePage(items: entries.map(\.item), hasMore: false)
+        case .traktCalendar:
+            let entries = try await model.traktCalendar()
+            captions = Dictionary(entries.map { ($0.item.id, $0.caption) }, uniquingKeysWith: { first, _ in first })
+            return BrowsePage(items: entries.map(\.item), hasMore: false)
         }
     }
 }

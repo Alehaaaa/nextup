@@ -259,3 +259,44 @@ extension TMDBClient {
         return result
     }
 }
+
+/// Where a title can be watched in one region (TMDB's data, from JustWatch).
+public struct WatchProviders: Hashable, Sendable {
+    public struct Group: Hashable, Sendable, Identifiable {
+        public var title: String
+        public var providers: [TMDBRef]
+        public var id: String { title }
+    }
+    /// TMDB's page for the title's providers (links on to each service).
+    public var link: URL?
+    public var groups: [Group]
+    public var isEmpty: Bool { groups.allSatisfy(\.providers.isEmpty) }
+}
+
+extension TMDBClient {
+    /// Streaming, free, rent and buy options in `region` (ISO 3166-1, "ES"), falling back to the US.
+    public func watchProviders(kind: MediaKind, tmdbID: Int, region: String) async throws -> WatchProviders? {
+        struct Provider: Decodable { let provider_id: Int; let provider_name: String; let logo_path: String? }
+        struct Country: Decodable {
+            let link: String?
+            let flatrate: [Provider]?
+            let free: [Provider]?
+            let ads: [Provider]?
+            let rent: [Provider]?
+            let buy: [Provider]?
+        }
+        struct Response: Decodable { let results: [String: Country] }
+        let response: Response = try await get("/\(kind.tmdbPath)/\(tmdbID)/watch/providers", [:])
+        guard let country = response.results[region.uppercased()] ?? response.results["US"] else { return nil }
+        func refs(_ list: [Provider]?) -> [TMDBRef] {
+            (list ?? []).map { TMDBRef(id: $0.provider_id, name: $0.provider_name, imageURL: Self.image($0.logo_path, "w92")) }
+        }
+        let groups = [
+            WatchProviders.Group(title: "Stream", providers: refs(country.flatrate)),
+            WatchProviders.Group(title: "Free", providers: refs(country.free) + refs(country.ads)),
+            WatchProviders.Group(title: "Rent", providers: refs(country.rent)),
+            WatchProviders.Group(title: "Buy", providers: refs(country.buy)),
+        ].filter { !$0.providers.isEmpty }
+        return WatchProviders(link: country.link.flatMap(URL.init(string:)), groups: groups)
+    }
+}
