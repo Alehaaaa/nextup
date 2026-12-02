@@ -89,33 +89,35 @@ struct MPVPlayerScreen: View {
             ContentUnavailableView("Playing on \(session.airPlay.routeName ?? "TV")", systemImage: "airplay.video",
                                    description: Text(session.request.displayTitle))
         } else {
-            MPVVideoView(layer: player.layer, pictureInPictureLayer: player.renderer?.displayLayer)
+            MPVVideoView(player: player)
         }
         #else
-        MPVVideoView(layer: player.layer)
+        MPVVideoView(player: player)
         #endif
+    }
+
+    private func transportButton(_ title: String, _ symbol: String, size: CGFloat, glyph: CGFloat,
+                                 action: @escaping () -> Void) -> some View {
+        Button(action: action) { PlayerGlyph(symbol: symbol, size: size, glyph: glyph) }
+            .accessibilityLabel(title)
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
     }
 
     private var controls: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button("Close", systemImage: "xmark") { onClose() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
+                transportButton("Close", "xmark", size: PlayerGlyph.barSize, glyph: PlayerGlyph.barGlyph) { onClose() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 #if os(iOS)
                 AirPlayButton()
-                    .frame(width: 44, height: 44)
+                    .frame(width: PlayerGlyph.barSize, height: PlayerGlyph.barSize)
                     .glassEffect(.regular.interactive(), in: .circle)
                 if session.pictureInPicture.isPossible {
-                    Button("Picture in Picture", systemImage: "pip.enter") { session.pictureInPicture.start() }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .controlSize(.large)
+                    transportButton("Picture in Picture", "pip.enter", size: PlayerGlyph.barSize, glyph: PlayerGlyph.barGlyph) {
+                        session.pictureInPicture.start()
+                    }
                 }
                 #endif
                 MPVOptionsMenu(session: session)
@@ -125,27 +127,20 @@ struct MPVPlayerScreen: View {
 
             Spacer()
 
-            GlassEffectContainer(spacing: 28) {
-                HStack(spacing: 28) {
-                    Button("Back 10 Seconds", systemImage: "gobackward.10") { session.skip(-10) }
-                        .labelStyle(.iconOnly)
-                        .font(.title)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                    Button(session.isPaused ? "Play" : "Pause", systemImage: session.isPaused ? "play.fill" : "pause.fill") {
+            // Sized like the system player in iOS 27: a large play/pause with the skip buttons beside it.
+            GlassEffectContainer(spacing: compact ? 28 : 40) {
+                HStack(spacing: compact ? 28 : 40) {
+                    transportButton("Back 10 Seconds", "gobackward.10", size: compact ? 60 : 68, glyph: compact ? 26 : 30) {
+                        session.skip(-10)
+                    }
+                    transportButton(session.isPaused ? "Play" : "Pause", session.isPaused ? "play.fill" : "pause.fill",
+                                    size: compact ? 88 : 100, glyph: compact ? 42 : 48) {
                         session.togglePause()
                     }
-                    .labelStyle(.iconOnly)
-                    .font(.largeTitle)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.extraLarge)
                     .keyboardShortcut(.space, modifiers: [])
-                    Button("Forward 10 Seconds", systemImage: "goforward.10") { session.skip(10) }
-                        .labelStyle(.iconOnly)
-                        .font(.title)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
+                    transportButton("Forward 10 Seconds", "goforward.10", size: compact ? 60 : 68, glyph: compact ? 26 : 30) {
+                        session.skip(10)
+                    }
                 }
             }
 
@@ -174,5 +169,24 @@ struct MPVPlayerScreen: View {
             .padding(.bottom, 8)
         }
         .foregroundStyle(.white)
+    }
+}
+
+/// One symbol in a round player control. Every control in a row shares a size, so the glass circles
+/// line up: 48 points in the top bar, larger for the transport in the middle.
+struct PlayerGlyph: View {
+    static let barSize: CGFloat = 48
+    static let barGlyph: CGFloat = 19
+
+    let symbol: String
+    var size: CGFloat = barSize
+    var glyph: CGFloat = barGlyph
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: glyph, weight: .semibold))
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: size, height: size)
+            .contentShape(.circle)
     }
 }

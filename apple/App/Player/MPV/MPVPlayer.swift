@@ -41,6 +41,10 @@ final class MPVPlayer {
     private(set) var speed: Double = 1
     /// The subtitle line on screen (file time), from whichever track is selected. X-Ray syncs with it.
     private(set) var subtitleCue: SubtitleCue?
+    /// The picture's display size in pixels (aspect already applied), once the video is configured.
+    private(set) var videoSize: CGSize?
+    /// Zoom to fill: the picture covers the screen and its edges are cropped, as in Apple's player.
+    var fillsScreen = false
 
     /// Called once per file when it reaches its end.
     @ObservationIgnored var onEnd: (() -> Void)?
@@ -130,6 +134,7 @@ final class MPVPlayer {
         tracks = []
         chapters = []
         subtitleCue = nil
+        videoSize = nil
         position = seconds
         duration = 0
         if decoder != "videotoolbox" {
@@ -233,6 +238,19 @@ final class MPVPlayer {
         mpv_set_property_string(mpv, "hwdec", decoder)
     }
 
+    /// Draws the current frame again. mpv only notices a new drawable size when it draws, so a paused
+    /// picture stays at its old size after a rotation until this runs.
+    func redrawIfPaused() {
+        guard isLoaded, isPaused, failure == nil else { return }
+        command("seek", "0", "relative+exact")
+    }
+
+    private func readVideoSize() {
+        guard let width = double("dwidth"), let height = double("dheight"), width > 0, height > 0 else { return }
+        let size = CGSize(width: width, height: height)
+        if videoSize != size { videoSize = size }
+    }
+
     // MARK: State
 
     private func poll() {
@@ -247,7 +265,10 @@ final class MPVPlayer {
                 }
                 readTracks()
                 readChapters()
+                readVideoSize()
                 Log.info("mpv loaded · \(Int(double("duration") ?? 0)) s · \(string("video-codec") ?? "-") · \(tracks.filter { $0.kind != .video }.count) audio/subtitle tracks", "mpv")
+            case MPV_EVENT_VIDEO_RECONFIG:
+                readVideoSize()
             case MPV_EVENT_END_FILE:
                 if let data = event.pointee.data {
                     let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee

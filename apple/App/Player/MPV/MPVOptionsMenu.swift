@@ -46,6 +46,10 @@ struct MPVOptionsMenu: View {
                     Button { player.setSpeed(value) } label: { row(value == 1 ? "Normal" : String(format: "%gx", value), player.speed == value) }
                 }
             }
+            Button { withAnimation { player.fillsScreen.toggle() } } label: {
+                Label(player.fillsScreen ? "Fit to Screen" : "Zoom to Fill",
+                      systemImage: player.fillsScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+            }
             if !session.chapters.isEmpty {
                 Menu("Chapters", systemImage: "list.bullet.rectangle") {
                     let current = session.chapters.last { $0.time <= session.position + 0.5 }
@@ -63,14 +67,12 @@ struct MPVOptionsMenu: View {
                 Button("Copy Stream Link", systemImage: "link") { Clipboard.copy(session.request.url.absoluteString) }
             }
         } label: {
-            Label("Options", systemImage: "ellipsis")
-                .labelStyle(.iconOnly)
-                .frame(width: 24, height: 24)
+            PlayerGlyph(symbol: "ellipsis")
         }
+        .accessibilityLabel("Options")
         .menuStyle(.button)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
     }
 
     @ViewBuilder

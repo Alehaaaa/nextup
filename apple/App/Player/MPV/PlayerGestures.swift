@@ -11,7 +11,8 @@ import MediaPlayer
 ///   (the middle third ignores vertical swipes);
 /// - swipe left or right to seek (up to two minutes across the screen), applied on release;
 /// - double-tap the left or right third to go back or forward 10 seconds (taps in a row add up);
-/// - press and hold to play at 2× until you let go.
+/// - press and hold to play at 2× until you let go;
+/// - pinch out to zoom the picture to fill the screen, pinch in to fit it.
 /// Swipes that start within 24 points of a side edge are left to the system.
 struct PlayerGestures: View {
     let session: MPVSession
@@ -47,6 +48,9 @@ struct PlayerGestures: View {
                 .gesture(DragGesture(minimumDistance: 12)
                     .onChanged { changed($0, in: geometry.size) }
                     .onEnded { _ in ended() })
+                .simultaneousGesture(MagnifyGesture(minimumScaleDelta: 0.08).onEnded { pinch in
+                    zoom(fill: pinch.magnification > 1)
+                })
                 .background(SystemVolume.Host().frame(width: 1, height: 1).opacity(0.01))
                 #endif
         }
@@ -58,6 +62,14 @@ struct PlayerGestures: View {
         }
         .animation(.easeOut(duration: 0.2), value: mode)
         .animation(.easeOut(duration: 0.15), value: flash)
+    }
+
+    // MARK: Pinch
+
+    /// Pinch out to zoom the picture to fill the screen, pinch in to fit it again, as in Apple's player.
+    private func zoom(fill: Bool) {
+        guard session.player.fillsScreen != fill else { return }
+        session.player.fillsScreen = fill
     }
 
     // MARK: Double tap and hold
