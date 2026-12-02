@@ -134,6 +134,16 @@ final class XRayController {
         let time = timing.amazonTime(position)
         return wholeScene ? title.sceneCast(at: time) : title.people(at: time)
     }
+
+    /// Songs playing in the current scene (Amazon live X-Ray only).
+    func songs(at position: Double) -> [XRayTitle.Song] {
+        title?.songs(at: timing.amazonTime(position)) ?? []
+    }
+
+    /// Trivia for the current moment (Amazon live X-Ray only).
+    func facts(at position: Double) -> [XRayTitle.Fact] {
+        title?.facts(at: timing.amazonTime(position)) ?? []
+    }
 }
 
 struct XRayOverlay: View {
@@ -152,9 +162,11 @@ struct XRayOverlay: View {
             Color.clear
             if visible {
                 let people = controller.people(at: context.position, wholeScene: context.isPaused)
-                if !people.isEmpty {
+                let songs = controller.songs(at: context.position)
+                let facts = context.isPaused ? controller.facts(at: context.position) : []
+                if !people.isEmpty || !songs.isEmpty || !facts.isEmpty {
                     XRayCard(heading: controller.title == nil ? "In This Episode" : "X-Ray", people: people,
-                             expanded: context.isPaused, controller: controller, footer: footer)
+                             songs: songs, facts: facts, expanded: context.isPaused, controller: controller, footer: footer)
                         .padding(.leading)
                         .padding(.top, 72)
                         .padding(.bottom, 132)
@@ -181,6 +193,8 @@ struct XRayOverlay: View {
 private struct XRayCard: View {
     let heading: String
     let people: [XRayTitle.Person]
+    let songs: [XRayTitle.Song]
+    let facts: [XRayTitle.Fact]
     let expanded: Bool
     let controller: XRayController
     let footer: String
@@ -190,7 +204,7 @@ private struct XRayCard: View {
             Label(heading, systemImage: "person.2.wave.2")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
-            // Scrolls only when the scene's cast doesn't fit (an iPhone on its side).
+            // Scrolls only when the content doesn't fit (an iPhone on its side).
             ViewThatFits(in: .vertical) {
                 rows
                 ScrollView { rows }.scrollBounceBehavior(.basedOnSize)
@@ -211,7 +225,58 @@ private struct XRayCard: View {
             ForEach(expanded ? people : Array(people.prefix(3))) { person in
                 XRayPersonRow(person: person, photo: controller.photo(for: person))
             }
+            if !songs.isEmpty {
+                XRaySectionHeader("In This Scene", systemImage: "music.note")
+                ForEach(songs) { song in
+                    XRayLine(title: song.title, subtitle: song.artist, systemImage: "music.note")
+                }
+            }
+            if !facts.isEmpty {
+                XRaySectionHeader("Trivia", systemImage: "lightbulb")
+                ForEach(facts) { fact in
+                    Text(fact.text)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
+    }
+}
+
+private struct XRaySectionHeader: View {
+    let title: String
+    let systemImage: String
+    init(_ title: String, systemImage: String) { self.title = title; self.systemImage = systemImage }
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, 2)
+    }
+}
+
+private struct XRayLine: View {
+    let title: String
+    let subtitle: String?
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.08), in: .circle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.medium)).lineLimit(2)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
