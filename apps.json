@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/80eca45d75065acd12e1ffaa7fa3d81e1c4c00ac/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/f971afe1063b003877a09fc8f1cdc3e9fb906f20/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/80eca45d75065acd12e1ffaa7fa3d81e1c4c00ac/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/f971afe1063b003877a09fc8f1cdc3e9fb906f20/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.68",
+          "buildVersion": "202612022332",
+          "date": "2026-12-02T23:37:00Z",
+          "localizedDescription": "What's new:\n• YouTube like the original app: trailers and YouTube videos play in mpv with HD video + audio side by side, Clips play the muxed file; lookups shared, cached and prefetched; no embeds. Player: double-tap sides to skip 10 s, hold for 2× (Clips too). Log holds only the current run. Stream addons give up after 10 s (f971afe1)\n\nBuild 202612022332 from swift@f971afe\nhttps://github.com/Alehaaaa/nextup/compare/80eca45...f971afe",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-68-f971afe/nextup-native-ios-68-f971afe.ipa",
+          "size": 16818282,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.66",
           "buildVersion": "202612022000",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Text: one decoder for readable text (readable now uses cleanedText) (35ec517e)\n• Text: decode BOM, UTF-16 and Latin-1 everywhere, repair double-encoded names and HTML entities in addon, provider, cloud and IPTV text (4c68a0d3)\n\nBuild 202612021532 from swift@35ec517\nhttps://github.com/Alehaaaa/nextup/compare/f0036c6...35ec517",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-55-35ec517/nextup-native-ios-55-35ec517.ipa",
           "size": 15894852,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.52",
-          "buildVersion": "202612021515",
-          "date": "2026-12-02T15:21:10Z",
-          "localizedDescription": "What's new:\n• Player: plain mpv on screen (its own Vulkan output and colour handling); software output only for Picture in Picture. Readable text: repair UTF-8 read as Windows-1252 and decode HTML entities in X-Ray and stream labels (f0036c6f)\n\nBuild 202612021515 from swift@f0036c6\nhttps://github.com/Alehaaaa/nextup/compare/84aa60d...f0036c6",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-52-f0036c6/nextup-native-ios-52-f0036c6.ipa",
-          "size": 16125727,
           "minOSVersion": "26.0"
         }
       ],
