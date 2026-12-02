@@ -478,6 +478,9 @@ private struct PlaybackSettingsView: View {
                         Text(SubtitleTrack.languageName($0) + ($0 == "pob" ? " (Brazil)" : "")).tag($0)
                     }
                 }
+                if model.preferences.showXRay {
+                    NavigationLink("Amazon X-Ray") { AmazonXRaySettingsView() }
+                }
             } header: {
                 Text("Playback")
             } footer: {

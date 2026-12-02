@@ -26,6 +26,8 @@ final class XRayController {
     private(set) var photos: [String: URL] = [:]
     /// Everyone credited in the episode, for shows.
     private(set) var episodeCast: [XRayTitle.Person] = []
+    /// True when `title` came from the viewer's live Amazon X-Ray rather than the dataset.
+    private(set) var live = false
     @ObservationIgnored private var collector = XRayCueCollector()
     @ObservationIgnored private var fitting = false
     @ObservationIgnored private var estimatedFor: Double = 0
@@ -35,17 +37,36 @@ final class XRayController {
         timing = .identity
         photos = [:]
         episodeCast = []
+        live = false
         collector.reset()
         estimatedFor = 0
         if request.item.kind == .series {
             await loadEpisodeCast(request, model: model)
+            await loadAmazonLive(request, model: model)  // live per-scene X-Ray on top, if signed in
             return
         }
-        guard request.item.kind == .movie, let imdb = request.item.imdbID,
-              let found = await XRayClient.shared.title(imdbID: imdb) else { return }
-        title = found
-        Log.info("X-Ray for \(imdb): \(found.scenes.count) scenes, \(found.cast.count) people", "xray")
-        await loadPhotos(found, request: request, model: model)
+        guard request.item.kind == .movie, let imdb = request.item.imdbID else { return }
+        if let found = await XRayClient.shared.title(imdbID: imdb) {
+            title = found
+            Log.info("X-Ray for \(imdb): \(found.scenes.count) scenes, \(found.cast.count) people", "xray")
+            await loadPhotos(found, request: request, model: model)
+        } else {
+            await loadAmazonLive(request, model: model)  // not in the dataset: try the account's live X-Ray
+        }
+    }
+
+    /// Prime Video's own X-Ray from the viewer's Amazon account, for titles the dataset misses.
+    /// Replaces the fallback (episode cast) with real per-scene people when Amazon returns them.
+    private func loadAmazonLive(_ request: PlaybackRequest, model: AppModel) async {
+        guard model.preferences.showXRay, AmazonXRayClient.shared.isSignedIn(model.secrets) else { return }
+        let item = request.item
+        let live = await AmazonXRayClient.shared.liveTitle(imdbID: item.imdbID, asin: title?.asin,
+                                                           title: request.displayTitle, year: item.year)
+        guard let live, !live.scenes.isEmpty else { return }
+        title = live
+        self.live = true
+        Log.info("Amazon X-Ray for \(live.asin ?? "?"): \(live.scenes.count) scenes, \(live.cast.count) people", "xray")
+        if photos.isEmpty, request.item.kind == .movie { await loadPhotos(live, request: request, model: model) }
     }
 
     /// TMDB profile pictures, matched to X-Ray's cast by name.
@@ -152,6 +173,7 @@ struct XRayOverlay: View {
 
     private var footer: String {
         if controller.title == nil { return "Cast from TMDB" }
+        if controller.live { return "Live from your Amazon X-Ray" }
         return controller.timing.isReliable ? "Timed to this video's subtitles" : "Turn on subtitles for exact timing"
     }
 }
