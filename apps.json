@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/f971afe1063b003877a09fc8f1cdc3e9fb906f20/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/e1fcee1c4d07373162dd92d30abb1b742614ab34/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/f971afe1063b003877a09fc8f1cdc3e9fb906f20/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/e1fcee1c4d07373162dd92d30abb1b742614ab34/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.70",
+          "buildVersion": "202612022350",
+          "date": "2026-12-02T23:54:32Z",
+          "localizedDescription": "What's new:\n• Player: picture sized to the video and animated with rotation, paused frames redrawn after a turn, pinch or menu to zoom to fill; larger iOS 27-style transport and one size for every top-bar button (e1fcee1c)\n\nBuild 202612022350 from swift@e1fcee1\nhttps://github.com/Alehaaaa/nextup/compare/f971afe...e1fcee1",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-70-e1fcee1/nextup-native-ios-70-e1fcee1.ipa",
+          "size": 16573349,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.68",
           "buildVersion": "202612022332",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Player: brightness and volume swipes only on the outer thirds; the middle ignores vertical swipes (ec21c3f7)\n\nBuild 202612021545 from swift@ec21c3f\nhttps://github.com/Alehaaaa/nextup/compare/35ec517...ec21c3f",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-57-ec21c3f/nextup-native-ios-57-ec21c3f.ipa",
           "size": 16133700,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.55",
-          "buildVersion": "202612021532",
-          "date": "2026-12-02T15:35:23Z",
-          "localizedDescription": "What's new:\n• Text: one decoder for readable text (readable now uses cleanedText) (35ec517e)\n• Text: decode BOM, UTF-16 and Latin-1 everywhere, repair double-encoded names and HTML entities in addon, provider, cloud and IPTV text (4c68a0d3)\n\nBuild 202612021532 from swift@35ec517\nhttps://github.com/Alehaaaa/nextup/compare/f0036c6...35ec517",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-55-35ec517/nextup-native-ios-55-35ec517.ipa",
-          "size": 15894852,
           "minOSVersion": "26.0"
         }
       ],
