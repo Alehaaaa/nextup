@@ -105,7 +105,7 @@ Status: ✅ in the native app · 🟡 partial · ⬜ not started. Android TV / t
 
 **Discovery**
 - ✅ Home rows on the Flutter model (Continue Watching per type, Top 10 Today, My Watchlist, Favorites, Trakt rows, addon catalogs with their addon tag, TMDB lists), sideways paging, landscape/poster cards, Edit Home (toggle + reorder) · ⬜ Simkl/MDBList rows, collections, Spotlight trailer hero
-- ⬜ Collections (imported folder groups as Home rows) · ✅ Discover tab (source picker: TMDB, Continue Watching, watchlist, favorites, Trakt, every addon catalog; filters Type/Genre/Sort/Language/Runtime; endless grid) · ✅ See All = the same filtered grid · ⬜ Calendar (Trakt/airing)
+- ✅ Collections (Nuvio/Xperience/Nextup files imported as Home rows of folders; TMDB and addon sources) · ✅ Discover tab (source picker: TMDB, Continue Watching, watchlist, favorites, Trakt, every addon catalog; filters Type/Genre/Sort/Language/Runtime; endless grid) · ✅ See All = the same filtered grid · ⬜ Calendar (Trakt/airing)
 - ✅ Search (TMDB + addon catalogs, trending, ranked picks) · ✅ Torrents scope (name search across providers; play, download, copy magnet) · ⬜ indexer managers (Prowlarr/Jackett)
 - ✅ Title page (logo, age rating, About table: director/creators, writers, stars, studio/network, release, language, votes, budget; episode synopsis, air dates, watched marks) · ✅ cast/crew → person pages (bio + filterable credits), genre and studio/network chips → Discover pages, franchise collection row · OMDb/IMDb ratings, parents guide, inline trailer, offline copy of title pages
 - 🟡 Reels (TMDB clips via Cobalt) · ⬜ direct YouTube extraction fallback, HD adaptive
@@ -119,7 +119,7 @@ Status: ✅ in the native app · 🟡 partial · ⬜ not started. Android TV / t
 
 **Library & tracking**
 - 🟡 Continue Watching (local) · ⬜ merged across Trakt/Simkl/MDBList (furthest point wins), hide watched
-- 🟡 Trakt (sign-in, scrobble, paused, watchlist) · ⬜ history sync, lists, calendar, ratings · ⬜ Simkl · ⬜ MDBList
+- 🟡 Trakt (sign-in, scrobble, paused, watchlist) · ⬜ history sync, lists, calendar, ratings · ✅ Simkl (PIN sign-in, scrobble, library rows) · ✅ MDBList (API key, scrobble, watchlist and lists)
 - ✅ Favorites, Watchlist (device) · ⬜ synced with trackers
 - ⬜ `debrify://episode` / `nextup://` deep links (Up Next for Trakt)
 
@@ -136,3 +136,6 @@ Status: ✅ in the native app · 🟡 partial · ⬜ not started. Android TV / t
 - 🟡 WebDAV sync: ✅ pCloud (EU/US) / Koofr / custom sign-in, ✅ native sync between Apple devices (`<folder>/nextup-native/state.enc`: addons, accounts, favorites, watchlist, Continue Watching), ✅ import from the Flutter sync circle (`<folder>/debrify-sync`, read only: Argon2id + AES-GCM, debrid keys, Trakt, Stremio addons) · ⬜ Flutter favorites/history from its `hot`/`library` sections, joining the Flutter circle as a writer
 - ⬜ Profiles · ⬜ Backup file import (`.debrify` / `.debrify.enc`, Tink streaming AEAD + zip) · ⬜ device-to-device transfer (LAN)
 - ⬜ Onboarding / initial setup · ⬜ in-app update check (native releases) · ⬜ launch animation · ⬜ localisation, accessibility pass
+
+- ✅ Cloud hub (Real-Debrid, TorBox, AllDebrid: browse, play, download, delete) from Downloads
+- ✅ Watch hub from Home: Clips, Live TV (M3U/Xtream), Stremio TV (catalog channels on a schedule), Nextup TV (keyword channels) · ⬜ YouTube, EPG guide
