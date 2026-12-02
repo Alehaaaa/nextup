@@ -13,9 +13,10 @@ struct HomeView: View {
         let rows = model.homeRows
         let showHero = !heroes.isEmpty && model.preferences.showHero
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 30) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if showHero {
                     HeroCarousel(items: heroes, logos: heroLogos)
+                        .padding(.bottom, 30)
                 }
                 ForEach(rows) { row in
                     HomeRowView(row: row, refresh: refresh)

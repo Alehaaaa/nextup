@@ -225,9 +225,19 @@ struct HomeRowView: View {
         .task(id: loadKey) {
             if state.loadedKey == nil, let cached = model.homeRowCache[row.id] { state = cached }
             guard state.loadedKey != loadKey else { return }
-            await reload()
-            state.loadedKey = loadKey
-            model.homeRowCache[row.id] = state
+            // Loaded in an unstructured task: when launch rebuilds Home and cancels this view's
+            // task, the fetch still finishes and lands in the cache instead of leaving the row empty.
+            let start = state, key = loadKey
+            var loaded = await Task { await load(from: start, key: key) }.value
+            if loaded.loadedKey == nil, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled {
+                    let retryFrom = loaded
+                    loaded = await Task { await load(from: retryFrom, key: key) }.value
+                }
+            }
+            model.homeRowCache[row.id] = loaded
+            state = loaded
         }
     }
 
@@ -235,7 +245,9 @@ struct HomeRowView: View {
                                                       @ViewBuilder card: @escaping (Item) -> Card) -> some View {
         var reachEnd: (() -> Void)? = nil
         if pages { reachEnd = { Task { await loadMore() } } }
+        // Spacing lives on the rail, so rows with nothing to show leave no gap on Home.
         return PosterRail(title: row.title, items: items, seeAll: row.seeAll, tag: row.tag, onReachEnd: reachEnd, card: card)
+            .padding(.bottom, 30)
     }
 
     private func titles(_ list: [MediaItem], pages: Bool = false) -> some View {
@@ -271,22 +283,24 @@ struct HomeRowView: View {
     private var loadKey: String { "\(refresh)-\(model.accountsRevision)" }
 
     /// A failed fetch keeps what the row already shows; it never empties it.
-    private func reload() async {
+    private func load(from start: HomeRowState, key: String) async -> HomeRowState {
+        var state = start
+        var failed = false
         switch row.kind {
         case .continueWatching, .watchlist, .favorites, .collection:
-            return
+            break
         case .traktPaused:
             do { state.paused = try await model.traktPaused() }
-            catch { Log.error("Trakt Continue Watching: \(Log.describe(error))", "home") }
+            catch { failed = true; Log.error("Trakt Continue Watching: \(Log.describe(error))", "home") }
         case .top10:
             do { state.items = Array(try await model.tmdb.trendingToday().prefix(10)) }
-            catch { Log.error("Top 10: \(Log.describe(error))", "home") }
+            catch { failed = true; Log.error("Top 10: \(Log.describe(error))", "home") }
         case .traktCalendar:
             do { state.upcoming = try await model.traktCalendar() }
-            catch { Log.error("Trakt calendar: \(Log.describe(error))", "home") }
+            catch { failed = true; Log.error("Trakt calendar: \(Log.describe(error))", "home") }
         case .traktWatchlist:
             do { state.items = try await model.traktWatchlistItems() }
-            catch { Log.error("Trakt watchlist: \(Log.describe(error))", "home") }
+            catch { failed = true; Log.error("Trakt watchlist: \(Log.describe(error))", "home") }
         case .addon, .tmdb, .tracker:
             do {
                 let result = try await fetch(page: 1, skip: 0)
@@ -295,9 +309,13 @@ struct HomeRowView: View {
                 state.hasMore = result.page.hasMore
                 state.page = 1
             } catch {
+                failed = true
                 Log.error("\(row.title) (\(row.tag ?? "")): \(Log.describe(error))", "home")
             }
         }
+        // A failed row tries again the next time it appears.
+        state.loadedKey = failed ? nil : key
+        return state
     }
 
     private func loadMore() async {

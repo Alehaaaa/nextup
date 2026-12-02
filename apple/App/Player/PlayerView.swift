@@ -49,6 +49,8 @@ enum NativePlayer {
         let session = MPVSession(request: request, model: model)
         let host = UIHostingController(rootView: MPVPlayerScreen(session: session) { NativePlayer.close() })
         host.modalPresentationStyle = .fullScreen
+        // Controls float over video, so they always use the dark look, even when the app is in light mode.
+        host.overrideUserInterfaceStyle = .dark
         host.view.backgroundColor = .black
         // Dark glass and menus over the video, whatever the app's appearance.
         host.overrideUserInterfaceStyle = .dark
