@@ -11,6 +11,10 @@ on:
   pull_request:
     paths: ['apple/**', '.github/workflows/apple.yml']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner image (macos-15-intel helps when GitHub is short of arm64 Macs)"
+        default: macos-26
 
 concurrency:
   group: apple-${{ github.ref }}
@@ -18,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     defaults:
       run:
