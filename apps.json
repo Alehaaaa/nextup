@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/4f1a432668b6b5babbf2e6a8287eb00f7cbb476a/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/f0036c6fb125e74fefb6df97d255ffadcc5ef17c/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/4f1a432668b6b5babbf2e6a8287eb00f7cbb476a/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/f0036c6fb125e74fefb6df97d255ffadcc5ef17c/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.51",
+          "buildVersion": "202612021512",
+          "date": "2026-12-02T15:14:50Z",
+          "localizedDescription": "What's new:\n• Player: plain mpv on screen (its own Vulkan output and colour handling); software output only for Picture in Picture. Readable text: repair UTF-8 read as Windows-1252 and decode HTML entities in X-Ray and stream labels (f0036c6f)\n• X-Ray: show this scene's music and trivia from Amazon live X-Ray (84aa60d0)\n• Cloud: list AllDebrid magnets through v4.1 magnet/status (v4 was discontinued) (affc41b4)\n\nBuild 202612021512 from swift@f0036c6\nhttps://github.com/Alehaaaa/nextup/compare/4f1a432...f0036c6",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-51-f0036c6/nextup-native-ios-51-f0036c6.ipa",
+          "size": 15889311,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.46",
           "buildVersion": "202612021452",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Sources: show addon results at once, providers fill in as they answer (05ad6650)\n\nBuild 202612021157 from swift@05ad665\nhttps://github.com/Alehaaaa/nextup/compare/69cfae0...05ad665",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-26-05ad665/nextup-native-ios-26-05ad665.ipa",
           "size": 2666093,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.25",
-          "buildVersion": "202612020905",
-          "date": "2026-12-02T09:09:03Z",
-          "localizedDescription": "What's new:\n• Home rows load again, Edit Home opens, no large tab titles, roomier Play button (69cfae0c)\n\nBuild 202612020905 from swift@69cfae0\nhttps://github.com/Alehaaaa/nextup/compare/d89db3a...69cfae0",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-25-69cfae0/nextup-native-ios-25-69cfae0.ipa",
-          "size": 2688807,
           "minOSVersion": "26.0"
         }
       ],
