@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/dba7c97b1553a3697355730c071f5991e2321a03/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/161afffb825023fc9463e973b7e1692dd95c0646/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/dba7c97b1553a3697355730c071f5991e2321a03/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/161afffb825023fc9463e973b7e1692dd95c0646/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.41",
+          "buildVersion": "202612021410",
+          "date": "2026-12-02T14:16:51Z",
+          "localizedDescription": "What's new:\n• Home: rows finish loading when launch cancels their task, retry after a failure, and leave no gaps when empty; player controls always dark (161afffb)\n• Plan: mark Cloud, Watch, Collections, Simkl and MDBList done (a85fe0f3)\n• X-Ray: episodes show their cast (regulars and guest stars from TMDB) on pause (84576747)\n• X-Ray: trust a fit only well above chance; clear the subtitle line when a new file loads (d36ed142)\n• X-Ray: who is in the scene, from Amazon's X-Ray, synced to any release by its subtitles (7d4054ac)\n\nBuild 202612021410 from swift@161afff\nhttps://github.com/Alehaaaa/nextup/compare/dba7c97...161afff",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-41-161afff/nextup-native-ios-41-161afff.ipa",
+          "size": 16049710,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.37",
           "buildVersion": "202612021402",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Native release: choose the runner when started by hand (ff8b8044)\n• Match the original app's structure: Discover, Downloads tab, Home rows, people and genre pages (f11bd23f)\n• Log file in Files (Nextup → Logs), crash capture, IMDb fallback for addon sources (9284bb88)\n\nBuild 202612020840 from swift@ff8b804\nhttps://github.com/Alehaaaa/nextup/compare/2ab0130...ff8b804",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-20-ff8b804/nextup-native-ios-20-ff8b804.ipa",
           "size": 2595386,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.16",
-          "buildVersion": "202611271247",
-          "date": "2026-11-27T12:50:17Z",
-          "localizedDescription": "What's new:\n• Native releases: count the version up with each build (0.1.<run>) (2ab01301)\n\nBuild 202611271247 from swift@2ab0130\nhttps://github.com/Alehaaaa/nextup/compare/fbfcda5...2ab0130",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-16-2ab0130/nextup-native-ios-16-2ab0130.ipa",
-          "size": 2226881,
           "minOSVersion": "26.0"
         }
       ],
