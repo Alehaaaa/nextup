@@ -128,6 +128,12 @@ extension TMDBClient {
         return response.results.compactMap { $0.item(defaultKind: nil) }
     }
 
+    /// This week's most watched movies and shows, for the featured carousel.
+    public func trendingThisWeek() async throws -> [MediaItem] {
+        let response: Page<Title> = try await get("/trending/all/week", [:])
+        return response.results.compactMap { $0.item(defaultKind: nil) }
+    }
+
     /// The genres TMDB knows for movies or shows, in the app language.
     public func genres(kind: MediaKind) async throws -> [TMDBRef] {
         struct Response: Decodable { struct G: Decodable { let id: Int; let name: String }; let genres: [G] }

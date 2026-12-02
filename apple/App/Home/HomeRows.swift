@@ -53,6 +53,10 @@ extension AppModel {
             rows.append(HomeRowSpec(id: "cw:series", title: "Continue Watching", tag: "Shows", kind: .continueWatching(.series),
                                     defaultOn: true, group: "Continue Watching"))
         }
+        if trakt.isSignedIn {
+            rows.append(HomeRowSpec(id: "trakt:paused", title: "Continue Watching", tag: "Trakt", kind: .traktPaused,
+                                    defaultOn: true, group: "Continue Watching"))
+        }
         if hasTMDB {
             rows.append(HomeRowSpec(id: "top10", title: "Top 10 Today", kind: .top10, defaultOn: true, group: "Charts"))
         }
@@ -62,8 +66,6 @@ extension AppModel {
                                 defaultOn: true, group: "My Lists"))
         rows.append(HomeRowSpec(id: "fav:titles", title: "Favorites", kind: .favorites, defaultOn: true, group: "My Lists"))
         if trakt.isSignedIn {
-            rows.append(HomeRowSpec(id: "trakt:paused", title: "Continue Watching", tag: "Trakt", kind: .traktPaused,
-                                    defaultOn: true, group: "Trakt"))
             rows.append(HomeRowSpec(id: "trakt:watchlist", title: "Watchlist", tag: "Trakt", kind: .traktWatchlist,
                                     defaultOn: false, group: "Trakt"))
         }
@@ -118,12 +120,13 @@ struct HomeRowView: View {
     /// Bumped by pull to refresh.
     var refresh: Int
 
-    @State private var items: [MediaItem] = []
-    @State private var paused: [TraktPausedEntry] = []
-    @State private var page = 0
-    @State private var served = 0
-    @State private var hasMore = true
+    /// Seeded from the model's cache, so a row scrolled out of the lazy stack and back (or
+    /// reloaded) keeps its titles instead of blinking out while it fetches again.
+    @State private var state = HomeRowState()
     @State private var isLoading = false
+
+    private var items: [MediaItem] { state.items }
+    private var paused: [TraktPausedEntry] { state.paused }
 
     var body: some View {
         // A VStack, not a Group: an empty Group has no view to run `.task` on, so rows that
@@ -168,7 +171,13 @@ struct HomeRowView: View {
                 if !items.isEmpty { titles(items, pages: true) }
             }
         }
-        .task(id: "\(refresh)-\(model.accountsRevision)") { await reload() }
+        .task(id: loadKey) {
+            if state.loadedKey == nil, let cached = model.homeRowCache[row.id] { state = cached }
+            guard state.loadedKey != loadKey else { return }
+            await reload()
+            state.loadedKey = loadKey
+            model.homeRowCache[row.id] = state
+        }
     }
 
     private func rail<Item: Identifiable, Card: View>(_ items: [Item], pages: Bool = false,
@@ -208,43 +217,47 @@ struct HomeRowView: View {
 
     // MARK: Loading
 
+    private var loadKey: String { "\(refresh)-\(model.accountsRevision)" }
+
+    /// A failed fetch keeps what the row already shows; it never empties it.
     private func reload() async {
         switch row.kind {
         case .continueWatching, .watchlist, .favorites:
             return
         case .traktPaused:
-            paused = (try? await model.traktPaused()) ?? []
+            do { state.paused = try await model.traktPaused() }
+            catch { Log.error("Trakt Continue Watching: \(Log.describe(error))", "home") }
         case .top10:
-            items = (try? await model.tmdb.trendingToday()) ?? []
+            do { state.items = Array(try await model.tmdb.trendingToday().prefix(10)) }
+            catch { Log.error("Top 10: \(Log.describe(error))", "home") }
         case .traktWatchlist:
-            items = (try? await model.traktWatchlistItems()) ?? []
+            do { state.items = try await model.traktWatchlistItems() }
+            catch { Log.error("Trakt watchlist: \(Log.describe(error))", "home") }
         case .addon, .tmdb:
-            page = 0
-            served = 0
-            hasMore = true
-            isLoading = false
-            var fresh: [MediaItem] = []
-            if let result = try? await fetch(page: 1, skip: 0) {
-                fresh = result.page.items
-                served = result.served
-                hasMore = result.page.hasMore
-                page = 1
+            do {
+                let result = try await fetch(page: 1, skip: 0)
+                state.items = result.page.items
+                state.served = result.served
+                state.hasMore = result.page.hasMore
+                state.page = 1
+            } catch {
+                Log.error("\(row.title) (\(row.tag ?? "")): \(Log.describe(error))", "home")
             }
-            items = fresh
         }
     }
 
     private func loadMore() async {
-        guard hasMore, !isLoading, page > 0 else { return }
+        guard state.hasMore, !isLoading, state.page > 0 else { return }
         isLoading = true
         defer { isLoading = false }
-        guard let result = try? await fetch(page: page + 1, skip: served) else { hasMore = false; return }
-        var seen = Set(items.map(\.id))
+        guard let result = try? await fetch(page: state.page + 1, skip: state.served) else { state.hasMore = false; return }
+        var seen = Set(state.items.map(\.id))
         let fresh = result.page.items.filter { seen.insert($0.id).inserted }
-        items += fresh
-        served += result.served
-        page += 1
-        hasMore = result.page.hasMore && !fresh.isEmpty
+        state.items += fresh
+        state.served += result.served
+        state.page += 1
+        state.hasMore = result.page.hasMore && !fresh.isEmpty
+        model.homeRowCache[row.id] = state
     }
 
     private func fetch(page: Int, skip: Int) async throws -> (page: BrowsePage, served: Int) {
@@ -263,6 +276,16 @@ struct HomeRowView: View {
             return (BrowsePage(items: [], hasMore: false), 0)
         }
     }
+}
+
+/// What a Home row has loaded, kept by the model across view recreation.
+struct HomeRowState {
+    var items: [MediaItem] = []
+    var paused: [TraktPausedEntry] = []
+    var page = 0
+    var served = 0
+    var hasMore = true
+    var loadedKey: String?
 }
 
 private struct RankedItem: Identifiable {

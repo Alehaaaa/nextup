@@ -34,6 +34,9 @@ final class AppModel {
     /// Bumped when an account or token changes.
     private(set) var accountsRevision = 0
 
+    /// What each Home row last loaded, so rows keep their titles while they reload.
+    @ObservationIgnored var homeRowCache: [String: HomeRowState] = [:]
+
     /// A stream the system player could not open; Root shows a system alert offering other players.
     var playbackFailure: PlaybackFailure?
 

@@ -52,12 +52,16 @@ struct HomeView: View {
         .task(id: "\(model.accountsRevision)-\(model.addons.count)") { await loadHero() }
     }
 
-    /// Featured titles: today's trending with artwork when TMDB is set up, else the first addon catalog.
+    /// Featured titles: this week's trending with artwork when TMDB is set up (leaving out today's
+    /// Top 10, so the carousel and that row show different titles), else the first addon catalog.
     private func loadHero() async {
         let tmdb = model.tmdb
         var items: [MediaItem] = []
         if tmdb.isConfigured {
-            items = (try? await tmdb.trendingToday()) ?? []
+            async let week = tmdb.trendingThisWeek()
+            async let today = tmdb.trendingToday()
+            let topTen = Set(((try? await today) ?? []).prefix(10).map(\.id))
+            items = ((try? await week) ?? []).filter { !topTen.contains($0.id) }
         } else if let first = model.browsableCatalogs.first {
             items = ((try? await model.addonClient.catalog(from: first.addon, catalog: first.catalog,
                                                           genre: first.catalog.requiredGenre)) ?? []).map(\.mediaItem)
