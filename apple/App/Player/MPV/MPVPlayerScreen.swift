@@ -59,6 +59,7 @@ struct MPVPlayerScreen: View {
     private var context: PlayerOverlayContext {
         PlayerOverlayContext(request: session.request, position: session.position, duration: session.duration,
                              isPaused: session.isPaused, controlsVisible: session.controlsVisible,
+                             subtitleCue: player.subtitleCue,
                              play: { session.play() }, pause: { session.pause() }, seek: { session.seek(to: $0) })
     }
 

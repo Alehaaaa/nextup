@@ -42,6 +42,7 @@ struct NextupApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         _sync = State(initialValue: SyncController(model: model))
+        XRayFeature.register(model: model)
     }
 
     private static var logHeader: String {

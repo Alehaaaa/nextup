@@ -10,6 +10,8 @@ struct PlayerOverlayContext {
     let duration: Double
     let isPaused: Bool
     let controlsVisible: Bool
+    /// The subtitle line on screen, in file time, when a subtitle track is on.
+    let subtitleCue: SubtitleCue?
     let play: () -> Void
     let pause: () -> Void
     let seek: (Double) -> Void

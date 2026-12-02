@@ -39,6 +39,8 @@ final class MPVPlayer {
     private(set) var tracks: [Track] = []
     private(set) var chapters: [Chapter] = []
     private(set) var speed: Double = 1
+    /// The subtitle line on screen (file time), from whichever track is selected. X-Ray syncs with it.
+    private(set) var subtitleCue: SubtitleCue?
 
     /// Called once per file when it reaches its end.
     @ObservationIgnored var onEnd: (() -> Void)?
@@ -216,6 +218,7 @@ final class MPVPlayer {
         setPaused(flag("pause") ?? isPaused)
         isBuffering = (flag("paused-for-cache") ?? false) || (!isLoaded && failure == nil)
         reachedEnd = flag("eof-reached") ?? false
+        readSubtitleCue()
         if reachedEnd, !endReported {
             endReported = true
             onEnd?()
@@ -223,6 +226,15 @@ final class MPVPlayer {
         #if os(iOS)
         renderer?.sync(position: position, rate: isPaused || isBuffering ? 0 : speed)
         #endif
+    }
+
+    private func readSubtitleCue() {
+        guard let start = double("sub-start"), let end = double("sub-end") else {
+            if subtitleCue != nil { subtitleCue = nil }
+            return
+        }
+        guard subtitleCue?.start != start || subtitleCue?.end != end else { return }
+        subtitleCue = SubtitleCue(start: start, end: end, text: string("sub-text") ?? "")
     }
 
     private func readTracks() {

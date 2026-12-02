@@ -8,6 +8,8 @@ struct Preferences: Codable, Equatable {
     var upNextCountdown = 10
     var showSkipIntro = true
     var autoSkipIntro = false
+    /// X-Ray (who is in the scene) over the player, for movies Amazon has it for.
+    var showXRay = true
     /// ISO 639-2 code of the subtitles to turn on by themselves ("" = off).
     var subtitleLanguage = ""
 
@@ -59,6 +61,7 @@ struct Preferences: Codable, Equatable {
         upNextCountdown = try c.decodeIfPresent(Int.self, forKey: .upNextCountdown) ?? d.upNextCountdown
         showSkipIntro = try c.decodeIfPresent(Bool.self, forKey: .showSkipIntro) ?? d.showSkipIntro
         autoSkipIntro = try c.decodeIfPresent(Bool.self, forKey: .autoSkipIntro) ?? d.autoSkipIntro
+        showXRay = try c.decodeIfPresent(Bool.self, forKey: .showXRay) ?? d.showXRay
         subtitleLanguage = try c.decodeIfPresent(String.self, forKey: .subtitleLanguage) ?? d.subtitleLanguage
         sourceSort = try c.decodeIfPresent(SourceSort.self, forKey: .sourceSort) ?? d.sourceSort
         hideLowQualitySources = try c.decodeIfPresent(Bool.self, forKey: .hideLowQualitySources) ?? d.hideLowQualitySources
