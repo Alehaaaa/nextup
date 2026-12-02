@@ -5,6 +5,21 @@
 Output: <out>/index.json and <out>/movie/<imdb>.json
 """
 import csv, json, os, re, sys, html
+from ftfy import fix_text
+
+def fix(s):
+    # The source CSVs are double-encoded (UTF-8 read as Latin-1), e.g. 'JosÃ©' -> 'José'.
+    if not s:
+        return s
+    r = fix_text(s)
+    if any(m in r for m in ("Ã", "Â", "â\u20ac")):  # ftfy is conservative; retry the round-trip ourselves
+        try:
+            alt = s.encode("latin-1").decode("utf-8")
+            if "Ã" not in alt and "\ufffd" not in alt:
+                r = fix_text(alt)
+        except (UnicodeDecodeError, UnicodeEncodeError):
+            pass
+    return r
 import xml.etree.ElementTree as ET
 
 SRC, OUT = sys.argv[1], sys.argv[2]
@@ -45,8 +60,8 @@ for row in meta:
         nid = p["name_id"].strip()
         if not nid or nid in pos: continue
         pos[nid] = len(cast)
-        c = {"id": nid, "name": p["person"].strip()}
-        if p.get("character", "").strip(): c["character"] = html.unescape(p["character"].strip())
+        c = {"id": nid, "name": fix(p["person"].strip())}
+        if p.get("character", "").strip(): c["character"] = fix(html.unescape(p["character"].strip()))
         cast.append(c)
     scenes = {}
     for s in csv.DictReader(open(f"{d}/scenes.csv", encoding="utf-8")) if os.path.getsize(f"{d}/scenes.csv") > 2 else []:
@@ -75,7 +90,7 @@ for row in meta:
             if len(ref) >= 50: break
     year = row["year"].split(".")[0] if row["year"] else None
     tmdb = row["tmdb_id"].split(".")[0] if row["tmdb_id"] else None
-    doc = {"v": 1, "imdb": imdb, "title": row["title"], "runtime": max(s[1] for s in scene_list),
+    doc = {"v": 1, "imdb": imdb, "title": fix(row["title"]), "runtime": max(s[1] for s in scene_list),
            "cast": cast, "scenes": scene_list}
     if year: doc["year"] = int(year)
     if tmdb: doc["tmdb"] = int(tmdb)
@@ -85,7 +100,7 @@ for row in meta:
     if not cast: stats["no_people"] += 1
     if imdb in index: print("dup", imdb, f); continue
     json.dump(doc, open(f"{OUT}/movie/{imdb}.json", "w"), separators=(",", ":"), ensure_ascii=False)
-    index[imdb] = {"t": row["title"], "y": int(year) if year else None}
+    index[imdb] = {"t": fix(row["title"]), "y": int(year) if year else None}
     stats["movies"] += 1
 json.dump({"v": 1, "source": "doi:10.5281/zenodo.17659734 (CC BY 4.0)", "movies": sorted(index)},
           open(f"{OUT}/index.json", "w"), separators=(",", ":"))
