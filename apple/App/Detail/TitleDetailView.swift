@@ -117,12 +117,14 @@ struct TitleDetailView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: headerHeight)
                 .clipped()
-                .backgroundExtensionEffect()
+                // Artwork to the screen edges in landscape, not mirrored blur beside it.
+                .ignoresSafeArea(edges: .horizontal)
             LinearGradient(stops: [
                 .init(color: .clear, location: 0.3),
                 .init(color: Theme.background.opacity(0.7), location: 0.72),
                 .init(color: Theme.background, location: 1),
             ], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea(edges: .horizontal)
             VStack(spacing: 10) {
                 TitleLogo(title: item.title, logoURL: detail?.logoURL, compact: isCompact)
                 if !facts.isEmpty || detail?.certification != nil {

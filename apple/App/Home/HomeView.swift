@@ -105,6 +105,9 @@ private struct HeroCarousel: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $page)
+        // Edge to edge in landscape too: pages are sized to the full width, not the width
+        // between the notch and the home indicator, so the next page never peeks in.
+        .ignoresSafeArea(edges: .horizontal)
         .frame(height: HeroPage.height)
         .overlay(alignment: .bottom) {
             // Page dots, like the system page control.
@@ -125,6 +128,7 @@ private struct HeroPage: View {
     @Environment(AppModel.self) private var model
     let item: MediaItem
     var logoURL: URL?
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     static var height: CGFloat {
         #if os(macOS)
@@ -186,7 +190,8 @@ private struct HeroPage: View {
                     }
                     .controlSize(.large)
                 }
-                .padding(.horizontal, Theme.gutter)
+                // The page runs under the notch in landscape; keep the text clear of it.
+                .padding(.horizontal, verticalSize == .compact ? 72 : Theme.gutter)
                 .padding(.bottom, 36)
         }
     }
