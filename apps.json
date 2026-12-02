@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/2ab013012c08630ff1c6d228c3054db4eb7f1c7c/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/ff8b8044bdd9e535f8ecd6da487ec0b5b41e7c70/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/2ab013012c08630ff1c6d228c3054db4eb7f1c7c/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/ff8b8044bdd9e535f8ecd6da487ec0b5b41e7c70/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.20",
+          "buildVersion": "202612020840",
+          "date": "2026-12-02T08:45:35Z",
+          "localizedDescription": "What's new:\n• Native release: choose the runner when started by hand (ff8b8044)\n• Match the original app's structure: Discover, Downloads tab, Home rows, people and genre pages (f11bd23f)\n• Log file in Files (Nextup → Logs), crash capture, IMDb fallback for addon sources (9284bb88)\n\nBuild 202612020840 from swift@ff8b804\nhttps://github.com/Alehaaaa/nextup/compare/2ab0130...ff8b804",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-20-ff8b804/nextup-native-ios-20-ff8b804.ipa",
+          "size": 2595386,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.16",
           "buildVersion": "202611271247",
