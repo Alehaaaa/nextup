@@ -245,8 +245,9 @@ final class MPVRenderer: @unchecked Sendable {
         glBindFramebuffer(GLenum(GL_FRAMEBUFFER), framebuffer)
         glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), target, name, 0)
         var fbo = mpv_opengl_fbo(fbo: Int32(framebuffer), w: Int32(size.width), h: Int32(size.height), internal_format: 0)
-        // Pixel buffers store the top row first.
-        var flip: Int32 = 1
+        // mpv already draws into textures top row first, which is how pixel buffers are read;
+        // flipping (meant for the on-screen framebuffer) turned the picture upside down.
+        var flip: Int32 = 0
         withUnsafeMutablePointer(to: &fbo) { fboPointer in
             withUnsafeMutablePointer(to: &flip) { flipPointer in
                 var params = [

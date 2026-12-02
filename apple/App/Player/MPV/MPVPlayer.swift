@@ -72,8 +72,9 @@ final class MPVPlayer {
         #endif
         set("hwdec", "videotoolbox")
         #if os(iOS)
-        // The OpenGL ES hand-over takes 8-bit frames only; VideoToolbox converts 10-bit HEVC itself.
-        set("hwdec-image-format", "nv12")
+        // The OpenGL ES hand-over takes 8-bit packed 4:2:2 (what 8-bit files decode to anyway);
+        // VideoToolbox converts 10-bit HEVC to it. NV12 came out green.
+        set("hwdec-image-format", "uyvy422")
         set("target-prim", "bt.709")
         set("target-trc", "srgb")
         #endif
