@@ -141,7 +141,8 @@ public extension AddonClient {
         struct Response: Decodable { let subtitles: [SubtitleTrack]? }
         var bases = addons.filter { $0.enabled && $0.manifest.supports("subtitles", type: type, id: id) }
             .map { ($0.manifest.name, $0.baseURL) }
-        if !bases.contains(where: { $0.1.contains("opensubtitles") }) { bases.append(("OpenSubtitles", Self.openSubtitlesBase)) }
+        // Stremio's public OpenSubtitles v3 addon: no account, no key, no daily limit. Always asked.
+        if !bases.contains(where: { $0.1.hasPrefix(Self.openSubtitlesBase) }) { bases.append(("OpenSubtitles", Self.openSubtitlesBase)) }
         var found: [SubtitleTrack] = []
         await withTaskGroup(of: [SubtitleTrack].self) { group in
             for (name, base) in bases {

@@ -4,110 +4,24 @@ import NextupKit
 import AVFoundation
 #endif
 
-/// Playback with mpv: progress, resume and Trakt-free bookkeeping for one request.
-@MainActor
-@Observable
-final class MPVSession {
-    let player = MPVPlayer()
-    let request: PlaybackRequest
-    private(set) var subtitleTracks: [SubtitleTrack] = []
-    private(set) var addedSubtitleID: String?
-    var subtitleDelay: Double = 0 { didSet { player.setSubtitleDelay(subtitleDelay) } }
-    private(set) var controlsVisible = true
-
-    @ObservationIgnored private let model: AppModel
-    @ObservationIgnored private var saveTimer: Timer?
-    @ObservationIgnored private var hideTask: Task<Void, Never>?
-
-    init(request: PlaybackRequest, model: AppModel) {
-        self.request = request
-        self.model = model
-        #if os(iOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        #endif
-        let resume = model.progress.position(for: request.playbackKey) ?? 0
-        Log.info("Play \(request.displayTitle) with mpv · source \(request.sourceLabel ?? "-") · \(Log.redact(request.url))", "player")
-        player.load(request.url, startAt: resume > 15 ? resume : 0)
-        saveTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.save() }
-        }
-        showControls()
-        Task { await loadSubtitles() }
-    }
-
-    func save() {
-        guard player.duration > 0, player.position > 5 else { return }
-        model.record(WatchProgress(item: request.item, season: request.season, episode: request.episode,
-                                   episodeTitle: request.episodeTitle, position: player.position, duration: player.duration))
-    }
-
-    func close() {
-        save()
-        saveTimer?.invalidate()
-        hideTask?.cancel()
-        Log.info("Closed mpv at \(Int(player.position)) of \(Int(player.duration)) s", "player")
-        player.shutdown()
-    }
-
-    private func loadSubtitles() async {
-        guard let imdb = request.item.imdbID else { return }
-        let id = AddonClient.videoID(imdbID: imdb, season: request.season, episode: request.episode)
-        let found = await model.addonClient.subtitles(from: model.addons, type: request.item.kind.stremioType, id: id)
-        let preferred = model.preferences.subtitleLanguage
-        subtitleTracks = found.sorted { a, b in
-            let pa = SubtitleTrack.matches(a.lang, preferred: preferred), pb = SubtitleTrack.matches(b.lang, preferred: preferred)
-            return pa != pb ? pa : a.languageName < b.languageName
-        }
-        // Embedded subtitles in the preferred language win; otherwise add a downloaded one.
-        if !preferred.isEmpty, let first = subtitleTracks.first(where: { SubtitleTrack.matches($0.lang, preferred: preferred) }) {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            let embedded = player.tracks.contains { $0.kind == .sub && $0.title.hasPrefix(SubtitleTrack.languageName(preferred)) }
-            if !embedded { add(first) }
-        }
-    }
-
-    func add(_ track: SubtitleTrack) {
-        addedSubtitleID = track.id
-        player.addSubtitle(track.url, title: "\(track.languageName) · \(track.source)", language: track.lang)
-    }
-
-    func showControls() {
-        controlsVisible = true
-        hideTask?.cancel()
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            guard let self, !Task.isCancelled, !self.player.isPaused else { return }
-            self.controlsVisible = false
-        }
-    }
-
-    func toggleControls() {
-        if controlsVisible { hideTask?.cancel(); controlsVisible = false } else { showControls() }
-    }
-}
-
-/// Full-screen mpv playback with system controls on Liquid Glass: close, options menu, skip back,
-/// play/pause, skip forward and a scrubber.
+/// The player: mpv's picture with system controls on Liquid Glass. Close, AirPlay, Picture in Picture
+/// and options at the top; skip back, play/pause and skip forward in the centre; title and scrubber
+/// at the bottom. Skip Intro, Up Next and registered overlays (such as X-Ray) float above.
 struct MPVPlayerScreen: View {
-    @State private var session: MPVSession
-    @State private var scrubbing: Double?
+    let session: MPVSession
     let onClose: () -> Void
-
-    init(request: PlaybackRequest, model: AppModel, onClose: @escaping () -> Void) {
-        _session = State(initialValue: MPVSession(request: request, model: model))
-        self.onClose = onClose
-    }
+    @State private var scrubbing: Double?
 
     private var player: MPVPlayer { session.player }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            MPVVideoView(layer: player.layer).ignoresSafeArea()
+            video
+                .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { session.toggleControls() }
-            if player.isBuffering && player.failure == nil {
+            if player.isBuffering && player.failure == nil && !onTV {
                 ProgressView().controlSize(.large).tint(.white)
             }
             if let failure = player.failure {
@@ -116,32 +30,82 @@ struct MPVPlayerScreen: View {
                 } description: {
                     Text(failure)
                 } actions: {
-                    Button("Close") { close() }.buttonStyle(.glass)
+                    Button("Close") { onClose() }.buttonStyle(.glass)
                 }
+            }
+            ForEach(PlayerOverlays.registered, id: \.id) { overlay in
+                overlay.view(context)
             }
             controls
                 .opacity(session.controlsVisible ? 1 : 0)
                 .allowsHitTesting(session.controlsVisible)
                 .animation(.easeInOut(duration: 0.25), value: session.controlsVisible)
+            SkipAndUpNext(session: session)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.bottom, session.controlsVisible ? 72 : 0)
+                .animation(.smooth, value: session.controlsVisible)
         }
         .preferredColorScheme(.dark)
         #if os(iOS)
         .statusBarHidden(!session.controlsVisible)
         .persistentSystemOverlays(.hidden)
+        #else
+        .onContinuousHover { _ in session.showControls() }
+        .onKeyPress(.leftArrow) { session.skip(-10); return .handled }
+        .onKeyPress(.rightArrow) { session.skip(10); return .handled }
         #endif
-        .onDisappear { session.close() }
+    }
+
+    private var context: PlayerOverlayContext {
+        PlayerOverlayContext(request: session.request, position: session.position, duration: session.duration,
+                             isPaused: session.isPaused, controlsVisible: session.controlsVisible,
+                             play: { session.play() }, pause: { session.pause() }, seek: { session.seek(to: $0) })
+    }
+
+    private var onTV: Bool {
+        #if os(iOS)
+        session.airPlay.isActive
+        #else
+        false
+        #endif
+    }
+
+    @ViewBuilder
+    private var video: some View {
+        #if os(iOS)
+        if session.airPlay.isActive {
+            ContentUnavailableView("Playing on \(session.airPlay.routeName ?? "TV")", systemImage: "airplay.video",
+                                   description: Text(session.request.displayTitle))
+        } else if let renderer = player.renderer {
+            MPVVideoView(layer: renderer.displayLayer)
+        }
+        #else
+        MPVVideoView(layer: player.layer)
+        #endif
     }
 
     private var controls: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button("Close", systemImage: "xmark") { close() }
+                Button("Close", systemImage: "xmark") { onClose() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
                     .controlSize(.large)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
+                #if os(iOS)
+                AirPlayButton()
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                if session.pictureInPicture.isPossible {
+                    Button("Picture in Picture", systemImage: "pip.enter") { session.pictureInPicture.start() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.large)
+                }
+                #endif
                 MPVOptionsMenu(session: session)
             }
             .padding(.horizontal)
@@ -151,14 +115,13 @@ struct MPVPlayerScreen: View {
 
             GlassEffectContainer(spacing: 28) {
                 HStack(spacing: 28) {
-                    Button("Back 10 Seconds", systemImage: "gobackward.10") { player.skip(-10); session.showControls() }
+                    Button("Back 10 Seconds", systemImage: "gobackward.10") { session.skip(-10) }
                         .labelStyle(.iconOnly)
                         .font(.title)
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
-                    Button(player.isPaused ? "Play" : "Pause", systemImage: player.isPaused ? "play.fill" : "pause.fill") {
-                        player.togglePause()
-                        session.showControls()
+                    Button(session.isPaused ? "Play" : "Pause", systemImage: session.isPaused ? "play.fill" : "pause.fill") {
+                        session.togglePause()
                     }
                     .labelStyle(.iconOnly)
                     .font(.largeTitle)
@@ -166,7 +129,7 @@ struct MPVPlayerScreen: View {
                     .buttonBorderShape(.circle)
                     .controlSize(.extraLarge)
                     .keyboardShortcut(.space, modifiers: [])
-                    Button("Forward 10 Seconds", systemImage: "goforward.10") { player.skip(10); session.showControls() }
+                    Button("Forward 10 Seconds", systemImage: "goforward.10") { session.skip(10) }
                         .labelStyle(.iconOnly)
                         .font(.title)
                         .buttonStyle(.glass)
@@ -179,16 +142,16 @@ struct MPVPlayerScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(session.request.displayTitle).font(.headline).lineLimit(1)
                 HStack(spacing: 12) {
-                    Text(MPVOptionsMenu.clock(scrubbing ?? player.position)).monospacedDigit()
-                    Slider(value: Binding(get: { scrubbing ?? player.position },
+                    Text(MPVOptionsMenu.clock(scrubbing ?? session.position)).monospacedDigit()
+                    Slider(value: Binding(get: { scrubbing ?? session.position },
                                           set: { scrubbing = $0; session.showControls() }),
-                           in: 0...max(player.duration, 1), onEditingChanged: { editing in
+                           in: 0...max(session.duration, 1), onEditingChanged: { editing in
                         if !editing, let target = scrubbing {
-                            player.seek(to: target)
+                            session.seek(to: target)
                             scrubbing = nil
                         }
                     })
-                    Text("-" + MPVOptionsMenu.clock(max(0, player.duration - (scrubbing ?? player.position)))).monospacedDigit()
+                    Text("-" + MPVOptionsMenu.clock(max(0, session.duration - (scrubbing ?? session.position)))).monospacedDigit()
                 }
                 .font(.caption)
                 .padding(.horizontal, 16)
@@ -200,14 +163,67 @@ struct MPVPlayerScreen: View {
         }
         .foregroundStyle(.white)
     }
+}
 
-    private func close() {
-        session.close()
-        onClose()
+/// Skip Intro and Up Next, with system glass buttons.
+private struct SkipAndUpNext: View {
+    let session: MPVSession
+
+    var body: some View {
+        Group {
+            if session.upNextVisible, let next = session.nextEpisode {
+                UpNextCard(episode: next, countdown: session.countdown,
+                           play: { Task { await session.playNext() } },
+                           dismiss: { session.dismissUpNext() })
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else if session.activeIntro != nil {
+                Button("Skip Intro") { session.skipIntro() }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .transition(.opacity)
+            } else if session.isAdvancing {
+                ProgressView("Loading next episode…")
+                    .padding()
+                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            }
+        }
+        .animation(.smooth, value: session.upNextVisible)
+        .animation(.smooth, value: session.activeIntro)
+        .padding(24)
     }
 }
 
-/// Audio, subtitles (embedded and downloaded), timing, speed and chapters in one system menu.
+private struct UpNextCard: View {
+    let episode: Episode
+    let countdown: Int
+    let play: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ArtworkImage(url: episode.stillURL)
+                .frame(width: 128, height: 72)
+                .clipShape(.rect(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(countdown > 0 ? "Up Next in \(countdown)" : "Up Next").font(.caption).foregroundStyle(.secondary)
+                Text(episode.code).font(.caption.weight(.semibold))
+                Text(episode.title).font(.headline).lineLimit(1)
+                HStack {
+                    Button("Play Now", systemImage: "play.fill", action: play)
+                        .buttonStyle(.glassProminent)
+                    Button("Watch Credits", action: dismiss)
+                        .buttonStyle(.glass)
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .frame(maxWidth: 460)
+    }
+}
+
+/// Audio, subtitles (the file's own and downloaded), timing, speed and chapters in one system menu.
 struct MPVOptionsMenu: View {
     let session: MPVSession
 
@@ -252,10 +268,13 @@ struct MPVOptionsMenu: View {
                     Button { player.setSpeed(value) } label: { row(value == 1 ? "Normal" : String(format: "%gx", value), player.speed == value) }
                 }
             }
-            if !player.chapters.isEmpty {
+            if !session.chapters.isEmpty {
                 Menu("Chapters", systemImage: "list.bullet.rectangle") {
-                    ForEach(player.chapters) { chapter in
-                        Button("\(chapter.title)  \(Self.clock(chapter.time))") { player.seek(to: chapter.time) }
+                    let current = session.chapters.last { $0.time <= session.position + 0.5 }
+                    ForEach(session.chapters) { chapter in
+                        Button { session.seek(to: chapter.time) } label: {
+                            row("\(chapter.title)  \(Self.clock(chapter.time))", chapter == current)
+                        }
                     }
                 }
             }
@@ -281,25 +300,27 @@ struct MPVOptionsMenu: View {
         if on { Label(title, systemImage: "checkmark") } else { Text(title) }
     }
 
-    static func clock(_ seconds: Double) -> String { PlayerOptionsMenu.clock(seconds) }
+    static func clock(_ seconds: Double) -> String {
+        let s = Int(max(0, seconds).rounded())
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
 }
 
 #if os(iOS)
+/// Hosts the renderer's display layer, sized to the view.
 struct MPVVideoView: UIViewRepresentable {
-    let layer: MPVMetalLayer
+    let layer: AVSampleBufferDisplayLayer
 
-    func makeUIView(context: Context) -> MPVHostView { MPVHostView(videoLayer: layer) }
-    func updateUIView(_ view: MPVHostView, context: Context) {}
+    func makeUIView(context: Context) -> HostView { HostView(videoLayer: layer) }
+    func updateUIView(_ view: HostView, context: Context) {}
 
-    final class MPVHostView: UIView {
-        let videoLayer: MPVMetalLayer
-        init(videoLayer: MPVMetalLayer) {
+    final class HostView: UIView {
+        let videoLayer: AVSampleBufferDisplayLayer
+        init(videoLayer: AVSampleBufferDisplayLayer) {
             self.videoLayer = videoLayer
             super.init(frame: .zero)
             backgroundColor = .black
-            videoLayer.contentsScale = UIScreen.main.nativeScale
-            videoLayer.framebufferOnly = true
-            videoLayer.backgroundColor = UIColor.black.cgColor
+            videoLayer.removeFromSuperlayer()
             layer.addSublayer(videoLayer)
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -316,10 +337,10 @@ struct MPVVideoView: UIViewRepresentable {
 struct MPVVideoView: NSViewRepresentable {
     let layer: MPVMetalLayer
 
-    func makeNSView(context: Context) -> MPVHostView { MPVHostView(videoLayer: layer) }
-    func updateNSView(_ view: MPVHostView, context: Context) {}
+    func makeNSView(context: Context) -> HostView { HostView(videoLayer: layer) }
+    func updateNSView(_ view: HostView, context: Context) {}
 
-    final class MPVHostView: NSView {
+    final class HostView: NSView {
         let videoLayer: MPVMetalLayer
         init(videoLayer: MPVMetalLayer) {
             self.videoLayer = videoLayer
@@ -341,11 +362,3 @@ struct MPVVideoView: NSViewRepresentable {
     }
 }
 #endif
-
-enum PlayerEngine {
-    /// Containers Apple's player can't open; these go straight to mpv.
-    static func needsMPV(_ url: URL) -> Bool {
-        let ext = url.pathExtension.lowercased()
-        return ["mkv", "avi", "webm", "flv", "wmv", "ts", "m2ts", "rmvb", "ogm", "divx"].contains(ext)
-    }
-}

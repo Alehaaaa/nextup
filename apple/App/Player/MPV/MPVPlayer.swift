@@ -4,8 +4,11 @@ import QuartzCore
 import Libmpv
 import NextupKit
 
-/// libmpv (through MPVKit), for files Apple's player can't open: MKV, HEVC in MKV, DTS, ASS
-/// subtitles and the rest. It draws into a `CAMetalLayer` through MoltenVK.
+/// libmpv (through MPVKit) plays everything in Nextup: MKV, MP4, HLS, HEVC, DTS, ASS subtitles and the rest.
+///
+/// On iPhone and iPad mpv draws through its render API into pixel buffers that `MPVRenderer` shows on an
+/// `AVSampleBufferDisplayLayer`, which is the layer Picture in Picture needs. On the Mac it draws straight
+/// into a `CAMetalLayer` through MoltenVK.
 ///
 /// State is read by polling on the main thread four times a second, which keeps the C callbacks
 /// out of Swift concurrency.
@@ -37,10 +40,19 @@ final class MPVPlayer {
     private(set) var chapters: [Chapter] = []
     private(set) var speed: Double = 1
 
+    /// Called once per file when it reaches its end.
+    @ObservationIgnored var onEnd: (() -> Void)?
+    /// Called with the new paused state whenever it changes, for Picture in Picture and Now Playing.
+    @ObservationIgnored var onPauseChange: ((Bool) -> Void)?
+
+    #if os(iOS)
+    @ObservationIgnored private(set) var renderer: MPVRenderer?
+    #else
     let layer = MPVMetalLayer()
+    #endif
     @ObservationIgnored private var handle: OpaquePointer?
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var startAt: Double = 0
+    @ObservationIgnored private var endReported = false
 
     init() {
         guard let mpv = mpv_create() else {
@@ -48,10 +60,14 @@ final class MPVPlayer {
             return
         }
         handle = mpv
+        #if os(iOS)
+        set("vo", "libmpv")
+        #else
         var layerRef = layer
         _ = mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &layerRef)
         set("vo", "gpu-next")
         set("gpu-api", "vulkan")
+        #endif
         set("hwdec", "videotoolbox")
         set("video-rotate", "no")
         set("keep-open", "yes")
@@ -65,30 +81,53 @@ final class MPVPlayer {
         if mpv_initialize(mpv) < 0 {
             failure = "The player engine could not start."
             Log.error("mpv_initialize failed", "mpv")
+            return
         }
+        #if os(iOS)
+        renderer = MPVRenderer(mpv: mpv)
+        if renderer?.isReady != true {
+            failure = "The player engine could not start."
+            Log.error("mpv render context failed", "mpv")
+        }
+        #endif
     }
 
     func load(_ url: URL, startAt seconds: Double) {
-        startAt = seconds
         Log.info("mpv load \(Log.redact(url)) at \(Int(seconds)) s", "mpv")
+        isLoaded = false
+        isBuffering = true
+        reachedEnd = false
+        endReported = false
+        failure = nil
+        tracks = []
+        chapters = []
+        position = seconds
+        duration = 0
         var options: [String] = []
         if seconds > 5 { options.append("start=\(Int(seconds))") }
         command("loadfile", url.isFileURL ? url.path : url.absoluteString, "replace", "-1", options.joined(separator: ","))
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+        setFlag("pause", false)
+        isPaused = false
+        if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.poll() }
+            }
         }
     }
 
     // MARK: Controls
 
-    func togglePause() { setFlag("pause", !isPaused); isPaused.toggle() }
-    func play() { setFlag("pause", false); isPaused = false }
-    func pause() { setFlag("pause", true); isPaused = true }
+    func togglePause() { isPaused ? play() : pause() }
+    func play() { setFlag("pause", false); setPaused(false) }
+    func pause() { setFlag("pause", true); setPaused(true) }
 
     func seek(to seconds: Double) {
-        command("seek", String(format: "%.2f", max(0, seconds)), "absolute")
-        position = seconds
+        let target = max(0, seconds)
+        command("seek", String(format: "%.2f", target), "absolute")
+        position = target
+        #if os(iOS)
+        renderer?.sync(position: target, rate: isPaused ? 0 : speed)
+        #endif
     }
 
     func skip(_ seconds: Double) { seek(to: position + seconds) }
@@ -118,8 +157,21 @@ final class MPVPlayer {
         timer = nil
         guard let mpv = handle else { return }
         handle = nil
+        #if os(iOS)
+        renderer?.destroy()
+        renderer = nil
+        #endif
         command(on: mpv, "quit")
         mpv_terminate_destroy(mpv)
+    }
+
+    private func setPaused(_ paused: Bool) {
+        guard paused != isPaused else { return }
+        isPaused = paused
+        onPauseChange?(paused)
+        #if os(iOS)
+        renderer?.sync(position: position, rate: paused ? 0 : speed)
+        #endif
     }
 
     // MARK: State
@@ -132,7 +184,7 @@ final class MPVPlayer {
                 isLoaded = true
                 readTracks()
                 readChapters()
-                Log.info("mpv loaded · \(Int(double("duration") ?? 0)) s · \(tracks.filter { $0.kind != .video }.count) audio/subtitle tracks", "mpv")
+                Log.info("mpv loaded · \(Int(double("duration") ?? 0)) s · \(string("video-codec") ?? "-") · \(tracks.filter { $0.kind != .video }.count) audio/subtitle tracks", "mpv")
             case MPV_EVENT_END_FILE:
                 if let data = event.pointee.data {
                     let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
@@ -155,9 +207,16 @@ final class MPVPlayer {
         }
         position = double("time-pos") ?? position
         duration = double("duration") ?? duration
-        isPaused = flag("pause") ?? isPaused
+        setPaused(flag("pause") ?? isPaused)
         isBuffering = (flag("paused-for-cache") ?? false) || (!isLoaded && failure == nil)
         reachedEnd = flag("eof-reached") ?? false
+        if reachedEnd, !endReported {
+            endReported = true
+            onEnd?()
+        }
+        #if os(iOS)
+        renderer?.sync(position: position, rate: isPaused || isBuffering ? 0 : speed)
+        #endif
     }
 
     private func readTracks() {
@@ -231,6 +290,7 @@ final class MPVPlayer {
     }
 }
 
+#if os(macOS)
 /// MoltenVK sometimes asks for a 1×1 drawable while the view is being laid out; ignoring that
 /// avoids a black frame (the same workaround as MPVKit's sample app).
 final class MPVMetalLayer: CAMetalLayer {
@@ -239,3 +299,4 @@ final class MPVMetalLayer: CAMetalLayer {
         set { if newValue.width > 1 && newValue.height > 1 { super.drawableSize = newValue } }
     }
 }
+#endif
