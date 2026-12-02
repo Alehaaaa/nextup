@@ -56,7 +56,7 @@ public enum M3UParser {
             } else if line.hasPrefix("#") {
                 return
             } else if let info = pending, let url = URL(string: line), url.scheme != nil {
-                channels.append(IPTVChannel(name: info.name, url: url, group: info.group ?? extGroup ?? "Other",
+                channels.append(IPTVChannel(name: info.name.cleanedText, url: url, group: (info.group ?? extGroup ?? "Other").cleanedText,
                                             logo: info.logo, tvgID: info.tvgID))
                 pending = nil
                 extGroup = nil

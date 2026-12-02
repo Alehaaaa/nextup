@@ -124,11 +124,9 @@ public enum SubtitleParser {
         return nil
     }
 
-    /// Subtitle files come in UTF-8 or a legacy single-byte encoding.
+    /// Subtitle files come in UTF-8 (with or without a BOM), UTF-16 or a legacy single-byte encoding.
     public static func decode(_ data: Data) -> String {
-        if let text = String(data: data, encoding: .utf8) { return text }
-        if let text = String(data: data, encoding: .windowsCP1252) { return text }
-        return String(decoding: data, as: UTF8.self)
+        TextDecoding.string(from: data)
     }
 }
 

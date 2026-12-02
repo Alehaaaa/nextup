@@ -109,7 +109,7 @@ struct IPTVView: View {
             guard (200..<300).contains(response.statusCode) else { throw HTTPError.status(response.statusCode, "") }
             // Big playlists take a moment to read, so off the main thread.
             let parsed = await Task.detached(priority: .userInitiated) {
-                M3UParser.parse(String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? "")
+                M3UParser.parse(TextDecoding.string(from: data))
             }.value
             IPTVCache.shared.channels[playlist.id] = parsed
             channels = parsed

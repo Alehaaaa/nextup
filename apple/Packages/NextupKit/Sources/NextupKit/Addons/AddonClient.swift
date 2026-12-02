@@ -46,6 +46,9 @@ public struct AddonClient: Sendable {
         return (response.streams ?? []).map { stream in
             var s = stream
             s.addonName = addon.manifest.name
+            s.name = s.name?.cleanedText
+            s.title = s.title?.cleanedText
+            s.description = s.description?.cleanedText
             return s
         }
     }
@@ -88,7 +91,12 @@ public struct AddonClient: Sendable {
         if skip > 0 { extras.append("skip=\(skip)") }
         let suffix = extras.isEmpty ? "" : "/" + extras.joined(separator: "&")
         let url = try URL.build("\(addon.baseURL)/catalog/\(catalog.type)/\(Self.pathEscape(catalog.id))\(suffix).json")
-        return try await http.json(Response.self, "GET", url).metas ?? []
+        return (try await http.json(Response.self, "GET", url).metas ?? []).map { meta in
+            var meta = meta
+            meta.name = meta.name.cleanedText
+            meta.description = meta.description?.cleanedText
+            return meta
+        }
     }
 
     /// Full meta (with episode list) from the first addon that serves `meta` for this id, e.g. Cinemeta.

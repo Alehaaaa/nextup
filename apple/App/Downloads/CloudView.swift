@@ -114,7 +114,7 @@ private struct CloudItemRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(item.name).font(.subheadline.weight(.medium)).lineLimit(2)
+            Text(item.name.cleanedText).font(.subheadline.weight(.medium)).lineLimit(2)
             HStack(spacing: 10) {
                 if let size = Format.bytes(item.bytes) { Text(size) }
                 if let added = item.added { Text(added, format: .relative(presentation: .named)) }
@@ -153,7 +153,7 @@ struct CloudItemView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(file.name).font(.subheadline).lineLimit(3)
+                            Text(file.name.cleanedText).font(.subheadline).lineLimit(3)
                             if let size = Format.bytes(file.bytes) {
                                 Text(size).font(.caption).foregroundStyle(.secondary)
                             }

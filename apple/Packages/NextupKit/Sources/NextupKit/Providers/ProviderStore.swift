@@ -32,7 +32,7 @@ public final class ProviderStore: @unchecked Sendable {
 
     public func catalog() async throws -> [CatalogEntry] {
         let (data, response) = try await http.data("GET", try URL.build(Self.rawBase + Self.catalogPath))
-        guard (200..<300).contains(response.statusCode), let text = String(data: data, encoding: .utf8) else {
+        guard (200..<300).contains(response.statusCode), case let text = TextDecoding.string(from: data), !text.isEmpty else {
             throw HTTPError.status(response.statusCode, "The providers list could not be downloaded.")
         }
         let root = try MiniYAML.parse(text) as? [String: Any]
@@ -46,7 +46,7 @@ public final class ProviderStore: @unchecked Sendable {
     @discardableResult
     public func install(_ entry: CatalogEntry) async throws -> TorrentEngine {
         let (data, response) = try await http.data("GET", try URL.build(Self.rawBase + entry.path))
-        guard (200..<300).contains(response.statusCode), let text = String(data: data, encoding: .utf8) else {
+        guard (200..<300).contains(response.statusCode), case let text = TextDecoding.string(from: data), !text.isEmpty else {
             throw HTTPError.status(response.statusCode, entry.name)
         }
         return try install(yaml: text)

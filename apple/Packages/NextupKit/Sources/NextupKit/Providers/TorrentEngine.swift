@@ -258,9 +258,9 @@ public struct TorrentEngine: Identifiable, Sendable {
                    let inner = Self.extractJSON(content) { return inner }
                 return json
             }
-            return String(data: data, encoding: .utf8).flatMap(Self.extractJSON)
+            return Self.extractJSON(TextDecoding.string(from: data))
         default:
-            return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+            return try? JSONSerialization.jsonObject(with: TextDecoding.utf8(data), options: [.fragmentsAllowed])
         }
     }
 
@@ -341,7 +341,7 @@ public struct TorrentEngine: Identifiable, Sendable {
               hash.count == 40 || hash.count == 32,
               let name = field("name").flatMap(Self.string), !name.isEmpty else { return nil }
         let created = field("created_unix").flatMap(Self.int).map { Date(timeIntervalSince1970: TimeInterval($0)) }
-        return TorrentResult(infoHash: hash, name: name, sizeBytes: field("size_bytes").flatMap(Self.int).map(Int64.init),
+        return TorrentResult(infoHash: hash, name: name.cleanedText, sizeBytes: field("size_bytes").flatMap(Self.int).map(Int64.init),
                              seeders: field("seeders").flatMap(Self.int), leechers: field("leechers").flatMap(Self.int),
                              uploaded: created, engine: displayName)
     }
@@ -458,7 +458,7 @@ enum RSSItems {
 
         func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
 
-        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) { text += String(data: CDATABlock, encoding: .utf8) ?? "" }
+        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) { text += TextDecoding.string(from: CDATABlock) }
 
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
             if elementName == "item" {

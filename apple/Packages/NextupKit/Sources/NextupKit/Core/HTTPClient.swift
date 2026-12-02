@@ -89,7 +89,14 @@ public struct HTTPClient: Sendable {
             throw HTTPError.status(response.statusCode, String(decoding: data, as: UTF8.self))
         }
         do {
-            return try decoder.decode(T.self, from: data)
+            do {
+                return try decoder.decode(T.self, from: data)
+            } catch {
+                // Some servers answer in Latin-1 or with a BOM; try again as clean UTF-8.
+                let utf8 = TextDecoding.utf8(data)
+                guard utf8 != data else { throw error }
+                return try decoder.decode(T.self, from: utf8)
+            }
         } catch {
             // Coding path only: bodies can carry account keys inside stream links.
             if let decoding = error as? DecodingError {
