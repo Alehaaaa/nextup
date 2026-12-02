@@ -64,3 +64,25 @@ extension AppModel {
         catch { Log.error("MDBList lists: \(Log.describe(error))", "trackers") }
     }
 }
+
+extension AppModel {
+    /// Trakt's watchlist, Simkl's Plan to Watch and MDBList's watchlist together, fetched at once.
+    /// A tracker that fails is left out rather than emptying the row.
+    func trackerWatchlists() async -> [MediaItem] {
+        async let trakt = (try? await traktWatchlistItems()) ?? []
+        async let simkl = (try? await simklLibrary(.plantowatch)) ?? []
+        async let mdb = (try? await mdblistWatchlist()) ?? []
+        return Self.uniqued(await trakt + simkl + mdb)
+    }
+
+    /// First copy of each title, matched by IMDb id, else TMDB id.
+    static func uniqued(_ items: [MediaItem]) -> [MediaItem] {
+        var seen = Set<String>()
+        return items.filter { item in
+            let keys = [item.imdbID.map { "imdb:\($0)" }, item.tmdbID.map { "tmdb:\(item.kind.rawValue):\($0)" }].compactMap { $0 }
+            guard keys.allSatisfy({ !seen.contains($0) }) else { return false }
+            keys.forEach { seen.insert($0) }
+            return !keys.isEmpty || seen.insert(item.id).inserted
+        }
+    }
+}

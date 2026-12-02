@@ -11,6 +11,8 @@ enum HomeRowKind: Hashable {
     case favorites
     case traktPaused
     case traktWatchlist
+    /// Every watchlist in one row (Edit Home → One Watchlist Row).
+    case allWatchlists
     case traktCalendar
     case addon(addonID: String, type: String, catalogID: String)
     case tmdb(TMDBClient.ListKind)
@@ -38,6 +40,7 @@ struct HomeRowSpec: Identifiable, Hashable {
         case .favorites: return .favorites
         case .traktPaused: return .traktPaused
         case .traktWatchlist: return .traktWatchlist
+        case .allWatchlists: return nil
         case .traktCalendar: return .traktCalendar
         case .addon(let addonID, let type, let catalogID): return .addonCatalog(addonID: addonID, type: type, catalogID: catalogID)
         case .tmdb(let list): return .tmdbList(list.rawValue)
@@ -74,27 +77,36 @@ extension AppModel {
         if hasTMDB {
             rows.append(HomeRowSpec(id: "top10", title: "Top 10 Today", kind: .top10, defaultOn: true, group: "Charts"))
         }
-        rows.append(HomeRowSpec(id: "watchlist:movies", title: "My Watchlist", tag: "Movies", kind: .watchlist(.movie),
-                                defaultOn: true, group: "My Lists"))
-        rows.append(HomeRowSpec(id: "watchlist:series", title: "My Watchlist", tag: "Shows", kind: .watchlist(.series),
-                                defaultOn: true, group: "My Lists"))
+        let merged = preferences.mergeWatchlists
+        if merged {
+            rows.append(HomeRowSpec(id: "watchlist:all", title: "Watchlist", kind: .allWatchlists, defaultOn: true, group: "My Lists"))
+        } else {
+            rows.append(HomeRowSpec(id: "watchlist:movies", title: "My Watchlist", tag: "Movies", kind: .watchlist(.movie),
+                                    defaultOn: true, group: "My Lists"))
+            rows.append(HomeRowSpec(id: "watchlist:series", title: "My Watchlist", tag: "Shows", kind: .watchlist(.series),
+                                    defaultOn: true, group: "My Lists"))
+        }
         rows.append(HomeRowSpec(id: "fav:titles", title: "Favorites", kind: .favorites, defaultOn: true, group: "My Lists"))
         if trakt.isSignedIn {
             rows.append(HomeRowSpec(id: "upcoming:airing", title: "Airing Soon", tag: "Trakt", kind: .traktCalendar,
                                     defaultOn: true, group: "Upcoming"))
+        }
+        if trakt.isSignedIn && !merged {
             rows.append(HomeRowSpec(id: "trakt:watchlist", title: "Watchlist", tag: "Trakt", kind: .traktWatchlist,
                                     defaultOn: false, group: "Trakt"))
         }
         rows += collectionRows.filter { !pinned.contains($0.id) }
         if simkl.isSignedIn {
-            for status in SimklClient.Status.allCases {
+            for status in SimklClient.Status.allCases where !(merged && status == .plantowatch) {
                 rows.append(HomeRowSpec(id: "simkl:\(status.rawValue)", title: status.title, tag: "Simkl", kind: .tracker(.simkl(status.rawValue)),
                                         defaultOn: status == .watching || status == .plantowatch, group: "Simkl"))
             }
         }
         if mdblist.isConfigured {
-            rows.append(HomeRowSpec(id: "mdblist:watchlist", title: "Watchlist", tag: "MDBList", kind: .tracker(.mdblistWatchlist),
-                                    defaultOn: true, group: "MDBList"))
+            if !merged {
+                rows.append(HomeRowSpec(id: "mdblist:watchlist", title: "Watchlist", tag: "MDBList", kind: .tracker(.mdblistWatchlist),
+                                        defaultOn: true, group: "MDBList"))
+            }
             for list in mdblistLists {
                 rows.append(HomeRowSpec(id: "mdblist:\(list.id)", title: list.name, tag: "MDBList", kind: .tracker(.mdblist(id: list.id, name: list.name)),
                                         defaultOn: false, group: "MDBList"))
@@ -243,6 +255,10 @@ struct HomeRowView: View {
                 if !list.isEmpty { titles(list) }
             case .favorites:
                 if !model.favorites.isEmpty { titles(model.favorites) }
+            case .allWatchlists:
+                // This device's list is read live, so adding or removing shows at once.
+                let merged = AppModel.uniqued(model.watchlist + items)
+                if !merged.isEmpty { titles(merged) }
             case .traktWatchlist, .addon, .tmdb, .tracker:
                 if !items.isEmpty { titles(items, pages: true) }
             case .collection(let id):
@@ -337,6 +353,8 @@ struct HomeRowView: View {
         case .traktCalendar:
             do { state.upcoming = try await model.traktCalendar() }
             catch { failed = true; Log.error("Trakt calendar: \(Log.describe(error))", "home") }
+        case .allWatchlists:
+            state.items = await model.trackerWatchlists()
         case .traktWatchlist:
             do { state.items = try await model.traktWatchlistItems() }
             catch { failed = true; Log.error("Trakt watchlist: \(Log.describe(error))", "home") }
@@ -436,6 +454,7 @@ struct HomeEditorView: View {
                 Toggle("Landscape Artwork", isOn: $model.preferences.landscapeCards)
                 Toggle("Hide Titles and Ratings", isOn: $model.preferences.hideCardTitles)
                 Toggle("One Continue Watching Row", isOn: $model.preferences.mergeContinueWatching)
+                Toggle("One Watchlist Row", isOn: $model.preferences.mergeWatchlists)
                 Toggle("Featured Carousel", isOn: $model.preferences.showHero)
             }
             Section {

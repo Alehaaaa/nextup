@@ -42,6 +42,8 @@ struct Preferences: Codable, Equatable {
     var homeRowVisibility: [String: Bool] = [:]
     /// One Continue Watching row instead of separate Movies and Shows rows.
     var mergeContinueWatching = false
+    /// One Watchlist row: this device's, Trakt's, Simkl's Plan to Watch and MDBList's, movies and shows together.
+    var mergeWatchlists = false
     /// Landscape artwork on catalog rows (the Flutter app's default), else posters.
     var landscapeCards = true
     var hideCardTitles = false
@@ -92,6 +94,7 @@ struct Preferences: Codable, Equatable {
         homeRowOrder = try c.decodeIfPresent([String].self, forKey: .homeRowOrder) ?? d.homeRowOrder
         homeRowVisibility = try c.decodeIfPresent([String: Bool].self, forKey: .homeRowVisibility) ?? d.homeRowVisibility
         mergeContinueWatching = try c.decodeIfPresent(Bool.self, forKey: .mergeContinueWatching) ?? d.mergeContinueWatching
+        mergeWatchlists = (try? c.decodeIfPresent(Bool.self, forKey: .mergeWatchlists)) ?? d.mergeWatchlists
         landscapeCards = try c.decodeIfPresent(Bool.self, forKey: .landscapeCards) ?? d.landscapeCards
         hideCardTitles = try c.decodeIfPresent(Bool.self, forKey: .hideCardTitles) ?? d.hideCardTitles
         iptvPlaylists = try c.decodeIfPresent([IPTVPlaylist].self, forKey: .iptvPlaylists) ?? d.iptvPlaylists
