@@ -503,39 +503,68 @@ struct TitleDetailView: View {
     }
 
     /// Directors or creators, then the cast. Each opens the person's page with their credits.
+    /// Crew first (directors or creators), then the top-billed stars a little larger, then the
+    /// rest of the cast, each group under its own small heading with a rule between them.
     private func castRail(_ detail: MediaDetail) -> some View {
         var seen = Set<String>()
-        let people = (detail.creatorRefs + detail.cast.map {
+        let crew = detail.creatorRefs.filter { seen.insert("\($0.id)-\($0.role ?? "")").inserted }
+        let cast = detail.cast.map {
             TMDBRef(id: $0.id, name: $0.name, imageURL: $0.profileURL, role: $0.character)
-        }).filter { seen.insert("\($0.id)-\($0.role ?? "")").inserted }
+        }.filter { seen.insert("\($0.id)-\($0.role ?? "")").inserted }
+        let starCount = min(cast.count, 4)
+        let groups: [CastGroup] = [
+            CastGroup(title: item.kind == .movie ? (crew.count > 1 ? "Directors" : "Director") : "Created By", people: crew, size: 72),
+            CastGroup(title: "Starring", people: Array(cast.prefix(starCount)), size: 84),
+            CastGroup(title: "Cast", people: Array(cast.dropFirst(starCount)), size: 64),
+        ].filter { !$0.people.isEmpty }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Cast & Crew").font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(people, id: \.self) { person in
-                        NavigationLink(value: BrowseSource.person(TMDBRef(id: person.id, name: person.name, imageURL: person.imageURL))) {
-                            VStack(spacing: 6) {
-                                ArtworkImage(url: person.imageURL)
-                                    .frame(width: 72, height: 72)
-                                    .clipShape(Circle())
-                                    .overlay {
-                                        if person.imageURL == nil {
-                                            Image(systemName: "person.fill").font(.title2).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                Text(person.name).font(.caption.weight(.medium)).lineLimit(1)
-                                Text(person.role ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            .frame(width: 88)
-                            .contentShape(Rectangle())
+                HStack(alignment: .top, spacing: 18) {
+                    ForEach(Array(groups.enumerated()), id: \.element.title) { index, group in
+                        if index > 0 {
+                            Divider().frame(height: 96).padding(.top, 26)
                         }
-                        .buttonStyle(.plain)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(group.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            LazyHStack(alignment: .top, spacing: 14) {
+                                ForEach(group.people, id: \.self) { person in
+                                    personCard(person, size: group.size)
+                                }
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
             }
             .scrollClipDisabled()
         }
+    }
+
+    private struct CastGroup {
+        let title: String
+        let people: [TMDBRef]
+        let size: CGFloat
+    }
+
+    private func personCard(_ person: TMDBRef, size: CGFloat) -> some View {
+        NavigationLink(value: BrowseSource.person(TMDBRef(id: person.id, name: person.name, imageURL: person.imageURL))) {
+            VStack(spacing: 6) {
+                ArtworkImage(url: person.imageURL)
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+                    .overlay {
+                        if person.imageURL == nil {
+                            Image(systemName: "person.fill").font(.title2).foregroundStyle(.secondary)
+                        }
+                    }
+                Text(person.name).font(.caption.weight(.medium)).lineLimit(1)
+                Text(person.role ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(width: size + 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// The player opens after the sources sheet has gone, so two presentations never overlap.
@@ -726,13 +755,8 @@ private struct AboutTitleSection: View {
 
     private var rows: [(String, String)] {
         var rows: [(String, String)] = []
-        if !detail.creators.isEmpty {
-            rows.append((item.kind == .movie ? (detail.creators.count > 1 ? "Directors" : "Director") : "Created by",
-                         detail.creators.joined(separator: ", ")))
-        }
-        if !detail.writers.isEmpty { rows.append(("Writers", detail.writers.joined(separator: ", "))) }
-        let stars = detail.cast.prefix(4).map(\.name)
-        if !stars.isEmpty { rows.append(("Stars", stars.joined(separator: ", "))) }
+        // Writers have no faces in the rail, so they keep a line here.
+        if !detail.writers.isEmpty { rows.append((detail.writers.count > 1 ? "Writers" : "Writer", detail.writers.joined(separator: ", "))) }
         if !detail.genres.isEmpty && detail.genreRefs.isEmpty { rows.append(("Genres", detail.genres.joined(separator: ", "))) }
         if let date = detail.releaseDate {
             rows.append((item.kind == .movie ? "Released" : "First aired", date.formatted(date: .long, time: .omitted)))
@@ -742,9 +766,6 @@ private struct AboutTitleSection: View {
         if let runtime = Format.runtime(detail.runtimeMinutes) { rows.append(("Runtime", runtime)) }
         if !detail.studios.isEmpty && detail.studioRefs.isEmpty { rows.append((item.kind == .movie ? "Studio" : "Network", detail.studios.joined(separator: ", "))) }
         if let language = detail.originalLanguage { rows.append(("Language", language)) }
-        if let rating = item.rating, rating > 0 {
-            rows.append(("TMDB", String(format: "%.1f", rating) + (detail.voteCount.map { " (\($0.formatted()) votes)" } ?? "")))
-        }
         if let budget = detail.budget { rows.append(("Budget", budget.formatted(.currency(code: "USD").precision(.fractionLength(0))))) }
         if let revenue = detail.revenue { rows.append(("Box office", revenue.formatted(.currency(code: "USD").precision(.fractionLength(0))))) }
         return rows
