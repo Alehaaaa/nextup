@@ -2,6 +2,8 @@ import SwiftUI
 import NextupKit
 
 /// Prime Video-style X-Ray over the player: who is in the current scene, with their character.
+/// For episodes there is no scene data, so pausing shows the episode's cast (regulars and guest
+/// stars from TMDB) instead.
 ///
 /// It is an add-on to the player through `PlayerOverlays`; the player knows nothing about it. Data
 /// comes from `XRayClient` (Amazon US X-Ray for 3,265 movies, matched by IMDb id). The file's
@@ -22,6 +24,8 @@ final class XRayController {
     private(set) var title: XRayTitle?
     private(set) var timing: XRaySync.Timing = .identity
     private(set) var photos: [String: URL] = [:]
+    /// Everyone credited in the episode, for shows.
+    private(set) var episodeCast: [XRayTitle.Person] = []
     @ObservationIgnored private var collector = XRayCueCollector()
     @ObservationIgnored private var fitting = false
     @ObservationIgnored private var estimatedFor: Double = 0
@@ -30,8 +34,13 @@ final class XRayController {
         title = nil
         timing = .identity
         photos = [:]
+        episodeCast = []
         collector.reset()
         estimatedFor = 0
+        if request.item.kind == .series {
+            await loadEpisodeCast(request, model: model)
+            return
+        }
         guard request.item.kind == .movie, let imdb = request.item.imdbID,
               let found = await XRayClient.shared.title(imdbID: imdb) else { return }
         title = found
@@ -50,6 +59,20 @@ final class XRayController {
         }
         photos = found
     }
+
+    private func loadEpisodeCast(_ request: PlaybackRequest, model: AppModel) async {
+        let tmdb = model.tmdb
+        guard tmdb.isConfigured, let id = request.item.tmdbID, let season = request.season, let episode = request.episode,
+              let cast = try? await tmdb.episodeCast(tmdbID: id, season: season, episode: episode) else { return }
+        var found: [String: URL] = [:]
+        for member in cast {
+            if let url = member.profileURL { found[Self.key(member.name)] = url }
+        }
+        photos = found
+        episodeCast = cast.map { XRayTitle.Person(id: "tmdb:\($0.id)", name: $0.name, character: $0.character.isEmpty ? nil : $0.character) }
+    }
+
+    var hasContent: Bool { title != nil || !episodeCast.isEmpty }
 
     func photo(for person: XRayTitle.Person) -> URL? { photos[Self.key(person.name)] }
 
@@ -86,7 +109,7 @@ final class XRayController {
     }
 
     func people(at position: Double, wholeScene: Bool) -> [XRayTitle.Person] {
-        guard let title else { return [] }
+        guard let title else { return episodeCast }
         let time = timing.amazonTime(position)
         return wholeScene ? title.sceneCast(at: time) : title.people(at: time)
     }
@@ -98,7 +121,9 @@ struct XRayOverlay: View {
     @State private var controller = XRayController()
 
     private var visible: Bool {
-        model.preferences.showXRay && controller.title != nil && (context.controlsVisible || context.isPaused)
+        guard model.preferences.showXRay, controller.hasContent else { return false }
+        // Episodes have no scene timing, so their cast waits for a pause.
+        return controller.title != nil ? (context.controlsVisible || context.isPaused) : context.isPaused
     }
 
     var body: some View {
@@ -107,8 +132,8 @@ struct XRayOverlay: View {
             if visible {
                 let people = controller.people(at: context.position, wholeScene: context.isPaused)
                 if !people.isEmpty {
-                    XRayCard(people: people, expanded: context.isPaused, controller: controller,
-                             synced: controller.timing.isReliable)
+                    XRayCard(heading: controller.title == nil ? "In This Episode" : "X-Ray", people: people,
+                             expanded: context.isPaused, controller: controller, footer: footer)
                         .padding(.leading)
                         .padding(.top, 72)
                         .padding(.bottom, 132)
@@ -124,17 +149,23 @@ struct XRayOverlay: View {
         .onChange(of: context.duration, initial: true) { _, duration in controller.noteDuration(duration) }
         .onChange(of: controller.title?.imdbID) { controller.noteDuration(context.duration) }
     }
+
+    private var footer: String {
+        if controller.title == nil { return "Cast from TMDB" }
+        return controller.timing.isReliable ? "Timed to this video's subtitles" : "Turn on subtitles for exact timing"
+    }
 }
 
 private struct XRayCard: View {
+    let heading: String
     let people: [XRayTitle.Person]
     let expanded: Bool
     let controller: XRayController
-    let synced: Bool
+    let footer: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("X-Ray", systemImage: "person.2.wave.2")
+            Label(heading, systemImage: "person.2.wave.2")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
             // Scrolls only when the scene's cast doesn't fit (an iPhone on its side).
@@ -143,7 +174,7 @@ private struct XRayCard: View {
                 ScrollView { rows }.scrollBounceBehavior(.basedOnSize)
             }
             if expanded {
-                Text(synced ? "Timed to this video's subtitles" : "Turn on subtitles for exact timing")
+                Text(footer)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }

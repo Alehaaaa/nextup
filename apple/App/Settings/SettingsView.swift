@@ -481,7 +481,7 @@ private struct PlaybackSettingsView: View {
             } header: {
                 Text("Playback")
             } footer: {
-                Text("Subtitles come from OpenSubtitles and any subtitle addon you install; the player's captions button picks another language or file and fixes timing. Intro and credits times come from SkipDB, TheIntroDB and IntroDB. X-Ray shows who is in each scene, from Prime Video's X-Ray for about 3,000 movies, when the player's controls are up. Without credits data, Up Next appears 35 seconds before the end.")
+                Text("Subtitles come from OpenSubtitles and any subtitle addon you install; the player's captions button picks another language or file and fixes timing. Intro and credits times come from SkipDB, TheIntroDB and IntroDB. X-Ray shows who is in each scene, from Prime Video's X-Ray for about 3,000 movies, when the player's controls are up; for episodes, pausing shows the episode's cast. Without credits data, Up Next appears 35 seconds before the end.")
             }
 
             Section {

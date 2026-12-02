@@ -153,6 +153,19 @@ public struct TMDBClient: Sendable {
         }
     }
 
+    /// Everyone credited in one episode: the regulars who appear in it, then its guest stars.
+    public func episodeCast(tmdbID: Int, season: Int, episode: Int) async throws -> [CastMember] {
+        struct Person: Decodable { let id: Int; let name: String; let character: String?; let profile_path: String? }
+        struct Response: Decodable { let cast: [Person]?; let guest_stars: [Person]? }
+        let response: Response = try await get("/tv/\(tmdbID)/season/\(season)/episode/\(episode)/credits", [:])
+        var seen = Set<Int>()
+        return ((response.cast ?? []) + (response.guest_stars ?? [])).compactMap { person in
+            guard seen.insert(person.id).inserted else { return nil }
+            return CastMember(id: person.id, name: person.name, character: person.character ?? "",
+                              profileURL: Self.image(person.profile_path, "w185"))
+        }
+    }
+
     public struct Video: Decodable, Hashable, Sendable {
         public let key: String
         public let name: String
