@@ -28,6 +28,9 @@ final class XRayController {
     private(set) var episodeCast: [XRayTitle.Person] = []
     /// True when `title` came from the viewer's live Amazon X-Ray rather than the dataset.
     private(set) var live = false
+    /// Live Amazon X-Ray loaded alongside a dataset title, just for its music and trivia (the dataset
+    /// has neither). People and sync stay on `title`; same Amazon US timeline, so `timing` applies to both.
+    @ObservationIgnored private var extras: XRayTitle?
     @ObservationIgnored private var collector = XRayCueCollector()
     @ObservationIgnored private var fitting = false
     @ObservationIgnored private var estimatedFor: Double = 0
@@ -38,6 +41,7 @@ final class XRayController {
         photos = [:]
         episodeCast = []
         live = false
+        extras = nil
         collector.reset()
         estimatedFor = 0
         if request.item.kind == .series {
@@ -50,9 +54,23 @@ final class XRayController {
             title = found
             Log.info("X-Ray for \(imdb): \(found.scenes.count) scenes, \(found.cast.count) people", "xray")
             await loadPhotos(found, request: request, model: model)
+            await loadAmazonExtras(request, model: model)  // music/trivia on top, if signed in
         } else {
             await loadAmazonLive(request, model: model)  // not in the dataset: try the account's live X-Ray
         }
+    }
+
+    /// Pull just the music and trivia from the viewer's live Amazon X-Ray for a dataset movie, which
+    /// carries neither. The dataset's scenes, cast and subtitle sync are kept.
+    private func loadAmazonExtras(_ request: PlaybackRequest, model: AppModel) async {
+        guard model.preferences.showXRay, AmazonXRayClient.shared.isSignedIn(model.secrets),
+              let dataset = title else { return }
+        let live = await AmazonXRayClient.shared.liveTitle(imdbID: request.item.imdbID, asin: dataset.asin,
+                                                           title: request.item.title, year: request.item.year)
+        guard let live, live.hasExtras else { return }
+        extras = live
+        let songCount = live.scenes.reduce(0) { $0 + $1.songs.count }
+        Log.info("X-Ray extras from Amazon \(live.asin ?? "?"): \(live.trivia.count) trivia, \(songCount) songs", "xray")
     }
 
     /// Prime Video's own X-Ray from the viewer's Amazon account, for titles the dataset misses.
@@ -60,8 +78,15 @@ final class XRayController {
     private func loadAmazonLive(_ request: PlaybackRequest, model: AppModel) async {
         guard model.preferences.showXRay, AmazonXRayClient.shared.isSignedIn(model.secrets) else { return }
         let item = request.item
-        let live = await AmazonXRayClient.shared.liveTitle(imdbID: item.imdbID, asin: title?.asin,
-                                                           title: request.displayTitle, year: item.year)
+        let live: XRayTitle?
+        if item.kind == .series, let season = request.season, let episode = request.episode {
+            // Episodes aren't in the dataset; resolve the show, then this episode, on Amazon.
+            live = await AmazonXRayClient.shared.liveEpisode(imdbID: item.imdbID, show: item.title,
+                                                             season: season, episode: episode)
+        } else {
+            live = await AmazonXRayClient.shared.liveTitle(imdbID: item.imdbID, asin: title?.asin,
+                                                           title: item.title, year: item.year)
+        }
         guard let live, !live.scenes.isEmpty else { return }
         title = live
         self.live = true
@@ -135,14 +160,18 @@ final class XRayController {
         return wholeScene ? title.sceneCast(at: time) : title.people(at: time)
     }
 
-    /// Songs playing in the current scene (Amazon live X-Ray only).
+    /// Songs playing in the current scene (from the live title, or the live extras over a dataset title).
     func songs(at position: Double) -> [XRayTitle.Song] {
-        title?.songs(at: timing.amazonTime(position)) ?? []
+        let time = timing.amazonTime(position)
+        let own = title?.songs(at: time) ?? []
+        return own.isEmpty ? (extras?.songs(at: time) ?? []) : own
     }
 
-    /// Trivia for the current moment (Amazon live X-Ray only).
+    /// Trivia for the current moment (from the live title, or the live extras over a dataset title).
     func facts(at position: Double) -> [XRayTitle.Fact] {
-        title?.facts(at: timing.amazonTime(position)) ?? []
+        let time = timing.amazonTime(position)
+        let own = title?.facts(at: time) ?? []
+        return own.isEmpty ? (extras?.facts(at: time) ?? []) : own
     }
 }
 
@@ -158,19 +187,20 @@ struct XRayOverlay: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .bottomTrailing) {
             Color.clear
             if visible {
                 let people = controller.people(at: context.position, wholeScene: context.isPaused)
                 let songs = controller.songs(at: context.position)
                 let facts = context.isPaused ? controller.facts(at: context.position) : []
                 if !people.isEmpty || !songs.isEmpty || !facts.isEmpty {
+                    // X-Ray sits bottom-right, above the scrubber, beside the bottom-left title/info block.
                     XRayCard(heading: controller.title == nil ? "In This Episode" : "X-Ray", people: people,
                              songs: songs, facts: facts, expanded: context.isPaused, controller: controller, footer: footer)
-                        .padding(.leading)
+                        .padding(.trailing)
                         .padding(.top, 72)
                         .padding(.bottom, 132)
-                        .frame(maxHeight: .infinity, alignment: .topLeading)
+                        .frame(maxHeight: .infinity, alignment: .bottomTrailing)
                         .transition(.opacity)
                 }
             }
