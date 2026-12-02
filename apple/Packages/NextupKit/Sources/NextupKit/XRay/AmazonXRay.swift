@@ -143,45 +143,73 @@ public actor AmazonXRayClient {
 /// Turns Amazon's xrayVOD JSON into an `XRayTitle`. The widget layout mirrors what the research
 /// scraper (xray-collector) reads: scene change-lists and a people widget with per-scene appearances.
 enum AmazonXRayParser {
+    /// What an X-Ray item is, looked up by its item id.
+    private enum Item {
+        case person(Int)                 // index into cast
+        case song(XRayTitle.Song)
+        case fact(String)                // trivia text
+    }
+
     static func title(from root: [String: JSONValue], asin: String, imdbID: String?, fallbackTitle: String) -> XRayTitle? {
         guard let collections = widgetLists(root) else { return nil }
 
-        // People widget: the one whose items are XrayPersonItem.
+        // Catalogue every item across the widgets, so people, music and trivia can be told apart by id.
         var cast: [XRayTitle.Person] = []
-        var index: [String: Int] = [:]
-        if let people = collections.first(where: { list in
-            list["items"]?.array?.contains { $0.object?["item"]?.object?["blueprint"]?.object?["id"]?.stringValue == "XrayPersonItem" } ?? false
-        }), case .array(let items)? = people["items"] {
-            for entry in items {
-                guard let item = entry.object, let id = item["id"]?.stringValue, id.hasPrefix("/name"),
-                      let text = item["item"]?.object?["textMap"]?.object else { continue }
-                let nameID = id.split(separator: "/").dropFirst().first.map(String.init) ?? id
-                guard index[nameID] == nil else { continue }
-                index[nameID] = cast.count
-                cast.append(XRayTitle.Person(id: nameID, name: text["PRIMARY"]?.stringValue ?? "",
-                                             character: text["SECONDARY"]?.stringValue))
+        var catalog: [String: Item] = [:]
+        for list in collections {
+            for entry in list["items"]?.array ?? [] {
+                guard let item = entry.object, let id = item["id"]?.stringValue,
+                      let inner = item["item"]?.object else { continue }
+                let blueprint = inner["blueprint"]?.object?["id"]?.stringValue ?? ""
+                let text = inner["textMap"]?.object
+                let primary = text?["PRIMARY"]?.stringValue
+                let secondary = text?["SECONDARY"]?.stringValue
+                if catalog[id] != nil { continue }
+                if id.hasPrefix("/name") || blueprint == "XrayPersonItem" {
+                    guard let primary else { continue }
+                    catalog[id] = .person(cast.count)
+                    cast.append(XRayTitle.Person(id: id.split(separator: "/").dropFirst().first.map(String.init) ?? id,
+                                                 name: primary, character: secondary))
+                } else if id.contains("/music") || blueprint.contains("Music") || blueprint.contains("Song") {
+                    guard let primary, !primary.isEmpty else { continue }
+                    catalog[id] = .song(XRayTitle.Song(title: primary, artist: secondary))
+                } else if id.contains("/fact") || id.contains("/trivia") || blueprint.contains("Fact") || blueprint.contains("Trivia") {
+                    let fact = [primary, secondary].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+                    if !fact.isEmpty { catalog[id] = .fact(fact) }
+                }
             }
         }
 
-        // Scenes with the people who appear, from the people widget's partitioned change list.
+        // Walk the scene change-lists; a change's items may be people, songs or trivia.
         var scenes: [XRayTitle.Scene] = []
-        if let people = collections.first(where: { $0["partitionedChangeList"]?.array?.first?.object?["changesCollection"] != nil }),
-           case .array(let changes)? = people["partitionedChangeList"] {
+        var trivia: [XRayTitle.Fact] = []
+        var seenFact = Set<String>()
+        for list in collections {
+            guard let changes = list["partitionedChangeList"]?.array,
+                  changes.first?.object?["changesCollection"] != nil else { continue }
             for change in changes {
                 guard let scene = change.object, let range = scene["timeRange"]?.object,
                       let start = range["startTime"]?.double, let end = range["endTime"]?.double else { continue }
                 var appearances: [XRayTitle.Appearance] = []
+                var songs: [XRayTitle.Song] = []
                 for member in scene["changesCollection"]?.array ?? [] {
-                    guard let itemID = member.object?["itemId"]?.stringValue, itemID.contains("/name") else { continue }
-                    let nameID = itemID.split(separator: "/").last.map(String.init) ?? itemID
-                    guard let position = index[nameID] else { continue }
+                    guard let itemID = member.object?["itemId"]?.stringValue, let item = catalog[itemID] else { continue }
                     let at = member.object?["timeRange"]?.object?["startTime"]?.double ?? start
-                    if !appearances.contains(where: { $0.person == position }) {
-                        appearances.append(XRayTitle.Appearance(person: position, at: at / 1000))
+                    switch item {
+                    case .person(let position):
+                        if !appearances.contains(where: { $0.person == position }) {
+                            appearances.append(XRayTitle.Appearance(person: position, at: at / 1000))
+                        }
+                    case .song(let song):
+                        if !songs.contains(song) { songs.append(song) }
+                    case .fact(let text):
+                        if seenFact.insert(itemID).inserted {
+                            trivia.append(XRayTitle.Fact(id: itemID, text: text, start: start / 1000, end: end / 1000))
+                        }
                     }
                 }
-                scenes.append(XRayTitle.Scene(start: start / 1000, end: end / 1000,
-                                              appearances: appearances.sorted { $0.at < $1.at }))
+                mergeScene(&scenes, start: start / 1000, end: end / 1000,
+                           appearances: appearances.sorted { $0.at < $1.at }, songs: songs)
             }
         }
         scenes.sort { $0.start < $1.start }
@@ -189,7 +217,22 @@ enum AmazonXRayParser {
 
         let name = title(in: root) ?? fallbackTitle
         return XRayTitle(imdbID: imdbID ?? "", title: name, year: nil, tmdbID: nil, asin: asin,
-                         runtime: scenes.last?.end ?? 0, cast: cast, scenes: scenes, cues: [])
+                         runtime: scenes.last?.end ?? 0, cast: cast, scenes: scenes, cues: [],
+                         trivia: trivia.sorted { $0.start < $1.start })
+    }
+
+    /// People and music can arrive in separate change-lists keyed to the same scene times; merge them.
+    private static func mergeScene(_ scenes: inout [XRayTitle.Scene], start: Double, end: Double,
+                                   appearances: [XRayTitle.Appearance], songs: [XRayTitle.Song]) {
+        if let i = scenes.firstIndex(where: { abs($0.start - start) < 0.5 && abs($0.end - end) < 0.5 }) {
+            for a in appearances where !scenes[i].appearances.contains(where: { $0.person == a.person }) {
+                scenes[i].appearances.append(a)
+            }
+            scenes[i].appearances.sort { $0.at < $1.at }
+            for s in songs where !scenes[i].songs.contains(s) { scenes[i].songs.append(s) }
+        } else {
+            scenes.append(XRayTitle.Scene(start: start, end: end, appearances: appearances, songs: songs))
+        }
     }
 
     /// The widget lists under the X-Ray page's centre section, flattened.

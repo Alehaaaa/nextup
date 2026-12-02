@@ -27,10 +27,37 @@ public struct XRayTitle: Hashable, Sendable {
         public var at: Double
     }
 
+    public struct Song: Hashable, Sendable, Identifiable {
+        public var id: String { title + "·" + (artist ?? "") }
+        public var title: String
+        public var artist: String?
+
+        public init(title: String, artist: String? = nil) {
+            self.title = title
+            self.artist = artist
+        }
+    }
+
+    public struct Fact: Hashable, Sendable, Identifiable {
+        public var id: String
+        public var text: String
+        public var start: Double
+        public var end: Double
+
+        public init(id: String, text: String, start: Double, end: Double) {
+            self.id = id
+            self.text = text
+            self.start = start
+            self.end = end
+        }
+    }
+
     public struct Scene: Hashable, Sendable {
         public var start: Double
         public var end: Double
         public var appearances: [Appearance]
+        /// Songs playing in the scene (Amazon live X-Ray only; empty for dataset titles).
+        public var songs: [Song] = []
     }
 
     public var imdbID: String
@@ -44,6 +71,8 @@ public struct XRayTitle: Hashable, Sendable {
     public var scenes: [Scene]
     /// Amazon's spoken subtitle cues (start, end) in milliseconds, for syncing.
     public var cues: [XRaySync.Cue]
+    /// Trivia facts with the time range they belong to (Amazon live X-Ray only; empty for dataset titles).
+    public var trivia: [Fact] = []
 
     /// The scene playing at an Amazon time (seconds), if any.
     public func sceneIndex(at time: Double) -> Int? {
@@ -73,6 +102,20 @@ public struct XRayTitle: Hashable, Sendable {
             .compactMap { cast.indices.contains($0.person) ? cast[$0.person] : nil }
             .filter { !$0.name.isEmpty }
     }
+
+    /// Songs playing in the scene at an Amazon time.
+    public func songs(at time: Double) -> [Song] {
+        guard let index = sceneIndex(at: time) else { return [] }
+        return scenes[index].songs
+    }
+
+    /// Trivia facts for the moment at an Amazon time.
+    public func facts(at time: Double) -> [Fact] {
+        trivia.filter { $0.start <= time + 1 && time < $0.end }
+    }
+
+    /// Any music or trivia at all (so the UI can offer those sections only when there's something).
+    public var hasExtras: Bool { !trivia.isEmpty || scenes.contains { !$0.songs.isEmpty } }
 }
 
 extension XRayTitle: Decodable {

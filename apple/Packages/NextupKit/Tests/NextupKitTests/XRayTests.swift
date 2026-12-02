@@ -122,6 +122,34 @@ final class XRayTests: XCTestCase {
         XCTAssertFalse(collector.shouldRefit)
     }
 
+    func testAmazonParserReadsPeopleMusicAndTrivia() throws {
+        let json = """
+        {"page": {"pageTitle": "Test Movie", "sections": {"center": {"widgets": [
+          {"items": [
+            {"id": "/name/nm1", "item": {"blueprint": {"id": "XrayPersonItem"}, "textMap": {"PRIMARY": "Actor One", "SECONDARY": "Hero"}}},
+            {"id": "/music/m1", "item": {"blueprint": {"id": "XrayMusicItem"}, "textMap": {"PRIMARY": "Song A", "SECONDARY": "The Band"}}},
+            {"id": "/fact/f1", "item": {"blueprint": {"id": "XrayFactItem"}, "textMap": {"PRIMARY": "A fun fact."}}}
+          ]},
+          {"partitionedChangeList": [
+            {"timeRange": {"startTime": 0, "endTime": 60000}, "changesCollection": [
+              {"itemId": "/name/nm1", "timeRange": {"startTime": 5000}},
+              {"itemId": "/music/m1"},
+              {"itemId": "/fact/f1"}
+            ]}
+          ]}
+        ]}}}}
+        """
+        let root = try JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8))
+        let title = try XCTUnwrap(AmazonXRayParser.title(from: root, asin: "B000000001", imdbID: "tt1", fallbackTitle: ""))
+        XCTAssertEqual(title.title, "Test Movie")
+        XCTAssertEqual(title.people(at: 6).map(\.name), ["Actor One"])
+        XCTAssertEqual(title.people(at: 6).first?.character, "Hero")
+        XCTAssertEqual(title.songs(at: 10).map(\.title), ["Song A"])
+        XCTAssertEqual(title.songs(at: 10).first?.artist, "The Band")
+        XCTAssertEqual(title.facts(at: 10).map(\.text), ["A fun fact."])
+        XCTAssertTrue(title.hasExtras)
+    }
+
     func testTitleDecodesAndFindsWhoIsOnScreen() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "tt1637688", withExtension: "json", subdirectory: "Fixtures/XRay"))
         let title = try JSONDecoder().decode(XRayTitle.self, from: Data(contentsOf: url))
