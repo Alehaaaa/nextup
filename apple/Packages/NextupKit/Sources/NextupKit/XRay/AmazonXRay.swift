@@ -86,7 +86,8 @@ public actor AmazonXRayClient {
     /// Best-effort X-Ray for a title, resolving its Amazon ASIN first when one isn't known.
     public func liveTitle(imdbID: String?, asin known: String?, title: String, year: Int?) async -> XRayTitle? {
         guard activeSession != nil else { return nil }
-        let asin = known ?? (await resolveASIN(title: title, year: year))
+        var asin = known
+        if asin == nil { asin = await resolveASIN(title: title, year: year) }
         guard let asin else { return nil }
         return await xray(asin: asin, imdbID: imdbID, title: title)
     }
