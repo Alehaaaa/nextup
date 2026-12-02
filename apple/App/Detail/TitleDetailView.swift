@@ -127,6 +127,12 @@ struct TitleDetailView: View {
             .ignoresSafeArea(edges: .horizontal)
             VStack(spacing: 10) {
                 TitleLogo(title: item.title, logoURL: detail?.logoURL, compact: isCompact)
+                if let tagline = detail?.tagline, !tagline.isEmpty {
+                    Text(tagline)
+                        .font(.subheadline.italic())
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
                 if !facts.isEmpty || detail?.certification != nil {
                     HStack(spacing: 8) {
                         if let rating = detail?.certification {
@@ -686,9 +692,6 @@ private struct AboutTitleSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("About").font(.title3.weight(.bold))
-            if let tagline = detail.tagline {
-                Text(tagline).font(.subheadline.italic()).foregroundStyle(.secondary)
-            }
             if !detail.genreRefs.isEmpty || !detail.studioRefs.isEmpty {
                 // Genres and studios open their own pages, like cast members.
                 ScrollView(.horizontal, showsIndicators: false) {
