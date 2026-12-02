@@ -109,6 +109,7 @@ final class MPVPlayer {
         failure = nil
         tracks = []
         chapters = []
+        subtitleCue = nil
         position = seconds
         duration = 0
         var options: [String] = []

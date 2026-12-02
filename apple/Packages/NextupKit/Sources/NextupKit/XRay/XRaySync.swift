@@ -46,9 +46,15 @@ public enum XRaySync {
         public var confidence: Double
         public var matched: Int
         public var source: Source
+        /// The same share with the mapping shifted off by 7 to 32 s: what chance alone gives, since
+        /// with lines every few seconds many land near one by luck.
+        public var chance: Double = 0
 
         public static let identity = Timing(segments: [Segment(fileStart: -.infinity, rate: 1, offset: 0)],
                                             confidence: 0, matched: 0, source: .runtime)
+
+        /// How far above chance the fit is: 0 is luck, 1 is every line.
+        public var lift: Double { chance < 1 ? (confidence - chance) / (1 - chance) : 0 }
 
         /// Amazon time (seconds) for a file time (seconds).
         public func amazonTime(_ fileSeconds: Double) -> Double {
@@ -58,8 +64,9 @@ public enum XRaySync {
             return (ms - segment.offset) / segment.rate / 1000
         }
 
-        /// Good enough to trust over the runtime guess.
-        public var isReliable: Bool { source == .subtitles && confidence >= 0.4 && matched >= 10 }
+        /// Good enough to trust over the runtime guess. On real releases the lift was 0.53 or more;
+        /// another movie's subtitles reached 0.30 at most.
+        public var isReliable: Bool { source == .subtitles && lift >= 0.4 && matched >= 10 }
     }
 
     static let ntsc = 24000.0 / 1001
@@ -127,18 +134,21 @@ public enum XRaySync {
         var segments = [Segment(fileStart: -.infinity, rate: rate, offset: offset)]
         if piecewise, let pieces = piecewiseSegments(ref, tgt, rate: rate, offset: offset) { segments = pieces }
 
-        var timing = Timing(segments: segments, confidence: 0, matched: 0, source: .subtitles)
+        let mapping = Timing(segments: segments, confidence: 0, matched: 0, source: .subtitles)
+        var timing = mapping
         let starts = ref.map(\.start)
-        var hits = 0
-        for cue in tgt {
-            let amazon = timing.amazonTime(cue.start / 1000) * 1000
-            let index = lowerBound(starts, amazon)
-            if [index - 1, index].contains(where: { starts.indices.contains($0) && abs(starts[$0] - amazon) * rate <= tolerance }) {
-                hits += 1
+        func hits(shift: Double) -> Int {
+            tgt.reduce(0) { count, cue in
+                let amazon = mapping.amazonTime((cue.start + shift) / 1000) * 1000
+                let index = lowerBound(starts, amazon)
+                let hit = [index - 1, index].contains { starts.indices.contains($0) && abs(starts[$0] - amazon) * rate <= tolerance }
+                return count + (hit ? 1 : 0)
             }
         }
-        timing.matched = hits
-        timing.confidence = Double(hits) / Double(tgt.count)
+        timing.matched = hits(shift: 0)
+        timing.confidence = Double(timing.matched) / Double(tgt.count)
+        let shifts: [Double] = [-31_700, -23_300, -17_900, -11_300, -7_100, 6_700, 12_100, 18_700, 24_100, 29_900]
+        timing.chance = Double(shifts.reduce(0) { $0 + hits(shift: $1) }) / Double(shifts.count * tgt.count)
         return timing
     }
 

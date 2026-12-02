@@ -79,7 +79,7 @@ final class XRayController {
             fitting = false
             guard let fitted, fitted.isReliable else { return }
             if fitted.segments != timing.segments {
-                Log.info("X-Ray synced on \(observed.count) lines: \(Int(fitted.confidence * 100))% match, rate \(String(format: "%.4f", fitted.segments[0].rate)), \(fitted.segments.count) segment(s)", "xray")
+                Log.info("X-Ray synced on \(observed.count) lines: \(Int(fitted.confidence * 100))% match (lift \(String(format: "%.2f", fitted.lift))), rate \(String(format: "%.4f", fitted.segments[0].rate)), \(fitted.segments.count) segment(s)", "xray")
             }
             timing = fitted
         }
