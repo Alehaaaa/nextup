@@ -17,6 +17,10 @@ on:
     branches: [swift]
     paths: ['apple/**', '.github/workflows/apple-release.yml', '.github/scripts/sidestore_source.py']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner image (macos-26 is Apple silicon; macos-15-intel helps when GitHub is short of arm64 Macs)"
+        default: macos-26
 
 permissions:
   contents: write
@@ -31,7 +35,7 @@ env:
 jobs:
   ios:
     if: github.ref_name == 'swift'
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
     - name: Checkout code
