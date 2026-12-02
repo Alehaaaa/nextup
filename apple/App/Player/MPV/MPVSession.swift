@@ -287,6 +287,8 @@ final class MPVSession {
     private func scrobble(_ action: TraktClient.ScrobbleAction, progress override: Double? = nil) {
         let episode = request.season.flatMap { s in request.episode.map { (season: s, number: $0) } }
         let progress = override ?? (duration > 0 ? position / duration * 100 : 0)
+        // Trakt refuses to stop a scrobble under 1% ("progress_too_low").
+        if action == .stop, progress < 1 { return }
         model.scrobble(action, item: request.item, episode: episode, progress: progress)
     }
 

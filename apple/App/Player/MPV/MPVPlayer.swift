@@ -69,6 +69,12 @@ final class MPVPlayer {
         set("gpu-api", "vulkan")
         #endif
         set("hwdec", "videotoolbox")
+        #if os(iOS)
+        // The OpenGL ES hand-over takes 8-bit frames only; VideoToolbox converts 10-bit HEVC itself.
+        set("hwdec-image-format", "nv12")
+        set("target-prim", "bt.709")
+        set("target-trc", "srgb")
+        #endif
         set("video-rotate", "no")
         set("keep-open", "yes")
         set("cache", "yes")

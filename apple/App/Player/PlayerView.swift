@@ -48,6 +48,8 @@ enum NativePlayer {
         let host = UIHostingController(rootView: MPVPlayerScreen(session: session) { NativePlayer.close() })
         host.modalPresentationStyle = .fullScreen
         host.view.backgroundColor = .black
+        // Dark glass and menus over the video, whatever the app's appearance.
+        host.overrideUserInterfaceStyle = .dark
 
         let pip = session.pictureInPicture
         pip.onStart = { [weak host] in
