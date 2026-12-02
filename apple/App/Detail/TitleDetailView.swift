@@ -20,6 +20,9 @@ struct TitleDetailView: View {
     @State private var overviewExpanded = false
     @State private var collection: CollectionDetail?
     @State private var providers: WatchProviders?
+    @State private var trailer: InAppVideo?
+    @State private var loadingTrailer = false
+    @State private var trailerMessage: String?
 
     init(item: MediaItem) {
         _item = State(initialValue: item)
@@ -70,9 +73,32 @@ struct TitleDetailView: View {
             ToolbarItem(placement: .primaryAction) { moreMenu }
         }
         .task { await load() }
+        .inAppVideo($trailer)
+        .overlay {
+            if loadingTrailer { ProgressView("Loading trailer…").padding().glassEffect(in: .rect(cornerRadius: Theme.corner)) }
+        }
+        .alert("No Trailer", isPresented: Binding(get: { trailerMessage != nil }, set: { if !$0 { trailerMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(trailerMessage ?? "")
+        }
         .sheet(item: $sourceTarget, onDismiss: startPendingPlayback) { target in
             SourcesView(target: target) { pendingPlayback = $0 }
                 .environment(model)
+        }
+    }
+
+    /// Plays the trailer inside the app.
+    private func playTrailer() {
+        guard !loadingTrailer else { return }
+        loadingTrailer = true
+        Task {
+            defer { loadingTrailer = false }
+            if let stream = await model.trailerStream(youTubeKey: detail?.trailerYouTubeKey, imdbID: item.imdbID ?? detail?.item.imdbID) {
+                trailer = InAppVideo(url: stream.url, title: "\(item.title) Trailer")
+            } else {
+                trailerMessage = "The trailer couldn't be loaded right now."
+            }
         }
     }
 
@@ -144,8 +170,9 @@ struct TitleDetailView: View {
                         ? Label("Remove from Favorites", systemImage: "heart.slash")
                         : Label("Add to Favorites", systemImage: "heart")
                 }
-                if let key = detail?.trailerYouTubeKey, let url = URL(string: "https://www.youtube.com/watch?v=\(key)") {
-                    Link(destination: url) { Label("Watch Trailer", systemImage: "film") }
+                if detail?.trailerYouTubeKey != nil || item.imdbID != nil {
+                    Button { playTrailer() } label: { Label("Watch Trailer", systemImage: "film") }
+                        .disabled(loadingTrailer)
                 }
             }
             if resumeEntry != nil {

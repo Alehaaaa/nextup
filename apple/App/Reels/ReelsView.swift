@@ -23,7 +23,6 @@ final class ReelsFeed {
     @ObservationIgnored private var resolving: Set<String> = []
     @ObservationIgnored private var seenTitles: Set<String> = []
     @ObservationIgnored private var page = 1
-    @ObservationIgnored private let cobalt = CobaltClient()
     @ObservationIgnored private var failed: Set<String> = []
 
     private static let lists: [TMDBClient.ListKind] = [.trendingMovies, .trendingSeries, .popularMovies, .popularSeries]
@@ -98,8 +97,12 @@ final class ReelsFeed {
     private func resolve(_ reel: Reel) async {
         guard urls[reel.clipKey] == nil, !failed.contains(reel.clipKey), resolving.insert(reel.clipKey).inserted else { return }
         defer { resolving.remove(reel.clipKey) }
-        if let url = await cobalt.resolve(videoID: reel.clipKey) {
-            urls[reel.clipKey] = url
+        // Apple's player needs HLS or a progressive file (YouTube's own streams, or IMDb's trailer);
+        // Cobalt's relay tunnels can't be opened by it.
+        if let stream = await YouTubeClient.shared.resolve(videoID: reel.clipKey) {
+            urls[reel.clipKey] = stream.url
+        } else if let imdb = reel.item.imdbID, let stream = await IMDbTrailer.resolve(imdbID: imdb) {
+            urls[reel.clipKey] = stream.url
         } else {
             failed.insert(reel.clipKey)
         }
@@ -230,6 +233,11 @@ private struct ReelPage: View {
     private func start() {
         guard let url else { return }
         if player == nil {
+            #if os(iOS)
+            // Play with sound even when the ring switch is on silent.
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            #endif
             let player = AVPlayer(url: url)
             player.isMuted = false
             player.actionAtItemEnd = .none

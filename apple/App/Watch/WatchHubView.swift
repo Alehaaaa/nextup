@@ -10,6 +10,7 @@ struct WatchHubView: View {
             Section {
                 feed("Clips", "Short scenes, featurettes and trailers", "play.rectangle.on.rectangle", .purple) { ReelsView() }
                 feed("Live TV", liveSubtitle, "tv", .blue) { IPTVView() }
+                feed("YouTube", "Search and watch videos", "play.rectangle", .red) { YouTubeView() }
             }
             Section {
                 feed("Stremio TV", "Your addon catalogs as channels, always on", "dot.radiowaves.left.and.right", .green) { StremioTVView() }
