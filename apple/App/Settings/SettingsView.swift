@@ -449,6 +449,7 @@ private struct HomeSettingsView: View {
             }
             Section {
                 NavigationLink("Home Rows") { HomeRowsSettingsList() }
+                NavigationLink("Collections") { CollectionsSettingsView() }
             } footer: {
                 Text("Choose which rows Home shows and drag them into order. Edit Home at the bottom of Home does the same.")
             }

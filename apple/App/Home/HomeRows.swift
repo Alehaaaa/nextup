@@ -14,6 +14,8 @@ enum HomeRowKind: Hashable {
     case traktCalendar
     case addon(addonID: String, type: String, catalogID: String)
     case tmdb(TMDBClient.ListKind)
+    /// An imported collection: its folders as tiles.
+    case collection(String)
 }
 
 struct HomeRowSpec: Identifiable, Hashable {
@@ -37,6 +39,7 @@ struct HomeRowSpec: Identifiable, Hashable {
         case .traktCalendar: return .traktCalendar
         case .addon(let addonID, let type, let catalogID): return .addonCatalog(addonID: addonID, type: type, catalogID: catalogID)
         case .tmdb(let list): return .tmdbList(list.rawValue)
+        case .collection: return nil
         }
     }
 }
@@ -47,6 +50,11 @@ extension AppModel {
     /// are on by default only when no addon catalogs are installed.
     var availableHomeRows: [HomeRowSpec] {
         var rows: [HomeRowSpec] = []
+        let collectionRows = preferences.collections.map {
+            HomeRowSpec(id: "collection:\($0.id)", title: $0.title, kind: .collection($0.id), defaultOn: true, group: "Collections")
+        }
+        let pinned = Set(preferences.collections.filter(\.pinToTop).map { "collection:\($0.id)" })
+        rows += collectionRows.filter { pinned.contains($0.id) }
         if preferences.mergeContinueWatching {
             rows.append(HomeRowSpec(id: "cw", title: "Continue Watching", kind: .continueWatching(nil), defaultOn: true, group: "Continue Watching"))
         } else {
@@ -73,6 +81,7 @@ extension AppModel {
             rows.append(HomeRowSpec(id: "trakt:watchlist", title: "Watchlist", tag: "Trakt", kind: .traktWatchlist,
                                     defaultOn: false, group: "Trakt"))
         }
+        rows += collectionRows.filter { !pinned.contains($0.id) }
         let catalogs = browsableCatalogs
         for entry in catalogs {
             let catalog = entry.catalog
@@ -183,6 +192,17 @@ struct HomeRowView: View {
                 if !model.favorites.isEmpty { titles(model.favorites) }
             case .traktWatchlist, .addon, .tmdb:
                 if !items.isEmpty { titles(items, pages: true) }
+            case .collection(let id):
+                if let collection = model.preferences.collections.first(where: { $0.id == id }), !collection.folders.isEmpty {
+                    rail(collection.folders) { folder in
+                        NavigationLink {
+                            CollectionFolderView(folder: folder)
+                        } label: {
+                            FolderCard(folder: folder)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
         .task(id: loadKey) {
@@ -236,7 +256,7 @@ struct HomeRowView: View {
     /// A failed fetch keeps what the row already shows; it never empties it.
     private func reload() async {
         switch row.kind {
-        case .continueWatching, .watchlist, .favorites:
+        case .continueWatching, .watchlist, .favorites, .collection:
             return
         case .traktPaused:
             do { state.paused = try await model.traktPaused() }

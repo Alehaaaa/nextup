@@ -46,6 +46,9 @@ struct Preferences: Codable, Equatable {
     /// How long each Stremio TV channel stays on one title.
     var channelSlotMinutes = 90
 
+    // Collections (imported Nuvio / Flutter collection files)
+    var collections: [HomeCollection] = []
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -77,6 +80,7 @@ struct Preferences: Codable, Equatable {
         iptvPlaylists = try c.decodeIfPresent([IPTVPlaylist].self, forKey: .iptvPlaylists) ?? d.iptvPlaylists
         keywordChannels = try c.decodeIfPresent([KeywordChannel].self, forKey: .keywordChannels) ?? d.keywordChannels
         channelSlotMinutes = try c.decodeIfPresent(Int.self, forKey: .channelSlotMinutes) ?? d.channelSlotMinutes
+        collections = try c.decodeIfPresent([HomeCollection].self, forKey: .collections) ?? d.collections
     }
 
     /// Applies the source options: drops what should be hidden, then orders the rest.

@@ -25,6 +25,8 @@ enum BrowseSource: Hashable, Codable {
     case traktPaused
     /// Episodes of followed shows airing soon (Trakt calendar).
     case traktCalendar
+    /// One list of an imported collection folder.
+    case collectionSource(CollectionSource)
 
     var isTMDBDiscover: Bool {
         switch self {
@@ -81,6 +83,7 @@ enum BrowseSource: Hashable, Codable {
         case .traktWatchlist: return "Trakt Watchlist"
         case .traktPaused: return "Paused on Trakt"
         case .traktCalendar: return "Airing Soon"
+        case .collectionSource(let source): return model.label(for: source)
         }
     }
 
