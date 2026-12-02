@@ -84,3 +84,49 @@ public struct RealDebridClient: DebridProvider {
         try await http.send("DELETE", try URL.build("\(base)/torrents/delete/\(id)"), headers: auth)
     }
 }
+
+extension RealDebridClient: DebridCloud {
+    struct Listed: Decodable {
+        let id: String
+        let filename: String
+        let bytes: Int64?
+        let progress: Double?
+        let status: String
+        let added: String?
+    }
+
+    public func cloudItems() async throws -> [CloudItem] {
+        let (data, response) = try await http.data("GET", try URL.build("\(base)/torrents", query: ["limit": "500"]), headers: auth)
+        guard (200..<300).contains(response.statusCode) else { throw HTTPError.status(response.statusCode, String(decoding: data, as: UTF8.self)) }
+        guard !data.isEmpty else { return [] }
+        let listed = try JSONDecoder().decode([Listed].self, from: data)
+        return listed.map {
+            CloudItem(id: $0.id, name: $0.filename, bytes: $0.bytes ?? 0,
+                      added: $0.added.flatMap { ISO8601DateFormatter.flexible.date(from: $0) },
+                      progress: ($0.progress ?? 0) / 100, isReady: $0.status == "downloaded", status: $0.status)
+        }
+    }
+
+    /// The selected files, each paired with its hoster link (RD lists links in file order).
+    public func cloudFiles(of item: CloudItem) async throws -> [CloudFile] {
+        let info = try await torrentInfo(item.id)
+        let selected = (info.files ?? []).filter { $0.selected == 1 }.sorted { $0.id < $1.id }
+        let links = info.links ?? []
+        return selected.enumerated().map { index, file in
+            CloudFile(id: String(file.id), path: file.path.hasPrefix("/") ? String(file.path.dropFirst()) : file.path,
+                      bytes: file.bytes, link: links.indices.contains(index) ? links[index] : nil)
+        }
+    }
+
+    public func cloudLink(for file: CloudFile, in item: CloudItem) async throws -> ResolvedStream {
+        guard let link = file.link else { throw DebridError.provider("Real-Debrid has not finished this file yet.") }
+        let unrestricted = try await http.json(Unrestricted.self, "POST", try URL.build("\(base)/unrestrict/link"),
+                                               headers: auth, body: .form(["link": link]))
+        guard let url = URL(string: unrestricted.download) else { throw HTTPError.invalidURL(unrestricted.download) }
+        return ResolvedStream(url: url, filename: unrestricted.filename ?? file.name, sizeBytes: unrestricted.filesize ?? file.bytes)
+    }
+
+    public func deleteCloudItem(_ item: CloudItem) async throws {
+        try await delete(item.id)
+    }
+}

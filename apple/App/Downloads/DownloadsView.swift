@@ -44,6 +44,13 @@ struct DownloadsView: View {
         .navigationSubtitle(subtitle(groups.count))
         .toolbar {
             ToolbarItem(placement: .primaryAction) { filterMenu }
+            if !model.configuredDebrid.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink { CloudView() } label: {
+                        Label("Cloud", systemImage: "cloud")
+                    }
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 NavigationLink { DownloadManagerView() } label: {
                     Label("Download Manager", systemImage: "list.bullet")

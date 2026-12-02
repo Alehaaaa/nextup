@@ -124,3 +124,78 @@ struct FlexibleString: Decodable {
         if let int = try? container.decode(Int.self) { value = String(int) } else { value = try container.decode(String.self) }
     }
 }
+
+extension AllDebridClient: DebridCloud {
+    struct Status: Decodable {
+        struct Magnet: Decodable {
+            let id: Int
+            let filename: String?
+            let size: Int64?
+            let status: String?
+            let statusCode: Int?
+            let downloaded: Int64?
+            let uploadDate: Double?
+        }
+        let magnets: [Magnet]
+
+        enum CodingKeys: String, CodingKey { case magnets }
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            // A list normally, but some API versions key it by id.
+            if let list = try? container.decode([Magnet].self, forKey: .magnets) {
+                magnets = list
+            } else if let keyed = try? container.decode([String: Magnet].self, forKey: .magnets) {
+                magnets = Array(keyed.values)
+            } else {
+                magnets = []
+            }
+        }
+    }
+
+    public func cloudItems() async throws -> [CloudItem] {
+        let status = try await call(Status.self, "GET", "magnet/status")
+        return status.magnets.map { magnet in
+            let size = magnet.size ?? 0
+            let ready = magnet.statusCode == 4
+            let progress = ready ? 1 : (size > 0 ? Double(magnet.downloaded ?? 0) / Double(size) : 0)
+            return CloudItem(id: String(magnet.id), name: magnet.filename ?? "Magnet \(magnet.id)", bytes: size,
+                             added: magnet.uploadDate.map { Date(timeIntervalSince1970: $0) },
+                             progress: min(max(progress, 0), 1), isReady: ready, status: magnet.status ?? "")
+        }
+        .sorted { ($0.added ?? .distantPast) > ($1.added ?? .distantPast) }
+    }
+
+    public func cloudFiles(of item: CloudItem) async throws -> [CloudFile] {
+        let tree = try await call(FilesResponse.self, "POST", "magnet/files", form: ["id[]": item.id])
+        var files: [CloudFile] = []
+        func flatten(_ nodes: [Node], _ parent: String) {
+            for node in nodes {
+                let path = parent.isEmpty ? (node.n ?? "") : "\(parent)/\(node.n ?? "")"
+                if let children = node.e { flatten(children, path); continue }
+                files.append(CloudFile(id: String(files.count), path: path, bytes: node.s ?? 0, link: node.l))
+            }
+        }
+        flatten(tree.magnets.first?.files ?? [], "")
+        return files
+    }
+
+    public func cloudLink(for file: CloudFile, in item: CloudItem) async throws -> ResolvedStream {
+        guard let link = file.link, !link.isEmpty else { throw DebridError.provider("AllDebrid has not finished this file yet.") }
+        let unlocked = try await call(Unlocked.self, "POST", "link/unlock", form: ["link": link])
+        var direct = unlocked.link ?? ""
+        if direct.isEmpty, let delayed = unlocked.delayed?.value, delayed != "0" {
+            for _ in 0..<12 where direct.isEmpty {
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+                let state = try await call(Delayed.self, "POST", "link/delayed", form: ["id": delayed])
+                if state.status == 3 { throw DebridError.provider("AllDebrid could not prepare this file.") }
+                if state.status == 2 { direct = state.link ?? "" }
+            }
+        }
+        guard let url = URL(string: direct), !direct.isEmpty else { throw DebridError.provider("AllDebrid did not return a link.") }
+        return ResolvedStream(url: url, filename: unlocked.filename ?? file.name, sizeBytes: file.bytes)
+    }
+
+    public func deleteCloudItem(_ item: CloudItem) async throws {
+        _ = try await call(EmptyData.self, "POST", "magnet/delete", form: ["id": item.id])
+    }
+}

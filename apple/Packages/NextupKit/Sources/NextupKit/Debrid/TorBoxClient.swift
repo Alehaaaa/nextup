@@ -78,6 +78,62 @@ public struct TorBoxClient: DebridProvider {
     }
 }
 
+extension TorBoxClient: DebridCloud {
+    struct Listed: Decodable {
+        struct File: Decodable { let id: Int; let name: String?; let short_name: String?; let size: Int64? }
+        let id: Int
+        let name: String?
+        let size: Int64?
+        let created_at: String?
+        let progress: Double?
+        let download_state: String?
+        let download_finished: Bool?
+        let download_present: Bool?
+        let files: [File]?
+    }
+
+    public func cloudItems() async throws -> [CloudItem] {
+        let response = try await http.json(Envelope<[Listed]>.self, "GET",
+                                           try URL.build("\(base)/torrents/mylist", query: ["bypass_cache": "true", "limit": "1000"]),
+                                           headers: auth)
+        return (response.data ?? []).map { torrent in
+            let ready = torrent.download_present == true || torrent.download_finished == true
+            let files = (torrent.files ?? []).map {
+                CloudFile(id: String($0.id), path: $0.name ?? $0.short_name ?? "", bytes: $0.size ?? 0)
+            }
+            return CloudItem(id: String(torrent.id), name: torrent.name ?? "Torrent \(torrent.id)", bytes: torrent.size ?? 0,
+                             added: torrent.created_at.flatMap { ISO8601DateFormatter.flexible.date(from: $0) },
+                             progress: ready ? 1 : min(max(torrent.progress ?? 0, 0), 1), isReady: ready,
+                             status: torrent.download_state ?? (ready ? "downloaded" : "downloading"), files: files)
+        }
+    }
+
+    public func cloudFiles(of item: CloudItem) async throws -> [CloudFile] {
+        if let files = item.files, !files.isEmpty { return files }
+        return try await cloudItems().first { $0.id == item.id }?.files ?? []
+    }
+
+    public func cloudLink(for file: CloudFile, in item: CloudItem) async throws -> ResolvedStream {
+        let link = try await http.json(
+            Envelope<String>.self, "GET",
+            try URL.build("\(base)/torrents/requestdl", query: [
+                "token": apiKey, "torrent_id": item.id, "file_id": file.id, "zip_link": "false", "redirect": "false",
+            ]),
+            headers: auth
+        )
+        guard let string = link.data, let url = URL(string: string) else {
+            throw DebridError.provider(link.detail ?? "TorBox did not return a link.")
+        }
+        return ResolvedStream(url: url, filename: file.name, sizeBytes: file.bytes)
+    }
+
+    public func deleteCloudItem(_ item: CloudItem) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["torrent_id": Int(item.id) ?? 0, "operation": "delete"] as [String: Any])
+        try await http.send("POST", try URL.build("\(base)/torrents/controltorrent"),
+                            headers: auth, body: .json(body))
+    }
+}
+
 extension ISO8601DateFormatter {
     /// Accepts timestamps with and without fractional seconds.
     static var flexible: FlexibleISO8601 { FlexibleISO8601() }
