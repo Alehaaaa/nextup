@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/a3d8102aea6dc531e52728c2b6c39a8442c37b18/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/6677a35ac4231fcefa1df16efdf961591d846611/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/a3d8102aea6dc531e52728c2b6c39a8442c37b18/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/6677a35ac4231fcefa1df16efdf961591d846611/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.60",
+          "buildVersion": "202612021811",
+          "date": "2026-12-02T18:14:44Z",
+          "localizedDescription": "What's new:\n• YouTube on the device: InnerTube search and HLS/MP4 streams; trailers and Clips play in the app with the system player, IMDb's trailer as backup; YouTube in Watch (6677a35a)\n\nBuild 202612021811 from swift@6677a35\nhttps://github.com/Alehaaaa/nextup/compare/a3d8102...6677a35",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-60-6677a35/nextup-native-ios-60-6677a35.ipa",
+          "size": 15990752,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.59",
           "buildVersion": "202612021806",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Home: rows finish loading when launch cancels their task, retry after a failure, and leave no gaps when empty; player controls always dark (161afffb)\n• Plan: mark Cloud, Watch, Collections, Simkl and MDBList done (a85fe0f3)\n• X-Ray: episodes show their cast (regulars and guest stars from TMDB) on pause (84576747)\n• X-Ray: trust a fit only well above chance; clear the subtitle line when a new file loads (d36ed142)\n• X-Ray: who is in the scene, from Amazon's X-Ray, synced to any release by its subtitles (7d4054ac)\n\nBuild 202612021410 from swift@161afff\nhttps://github.com/Alehaaaa/nextup/compare/dba7c97...161afff",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-41-161afff/nextup-native-ios-41-161afff.ipa",
           "size": 16049710,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.37",
-          "buildVersion": "202612021402",
-          "date": "2026-12-02T14:06:38Z",
-          "localizedDescription": "What's new:\n• Player: dark controls, 10-bit HEVC through VideoToolbox, true colours, no Trakt stop under 1% (dba7c97b)\n\nBuild 202612021402 from swift@dba7c97\nhttps://github.com/Alehaaaa/nextup/compare/a871fb5...dba7c97",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-37-dba7c97/nextup-native-ios-37-dba7c97.ipa",
-          "size": 15708877,
           "minOSVersion": "26.0"
         }
       ],
