@@ -25,6 +25,8 @@ struct SourcesView: View {
     let onPlay: (PlaybackRequest) -> Void
 
     @State private var lookup: StreamLookup?
+    /// Providers still searching; their results join the list as they arrive.
+    @State private var pendingProviders = 0
     @State private var sort: SourceSort = .best
     @State private var qualityFilter: StreamQuality?
     @State private var addonFilter: String?
@@ -112,7 +114,10 @@ struct SourcesView: View {
                                    description: Text("Install a stream addon in Settings → Addons, or a provider in Settings → Providers, to see sources here."))
         } else if let lookup {
             let streams = visible
-            if lookup.streams.isEmpty {
+            if lookup.streams.isEmpty && pendingProviders > 0 {
+                ProgressView(pendingProviders == 1 ? "Asking 1 provider…" : "Asking \(pendingProviders) providers…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if lookup.streams.isEmpty {
                 ContentUnavailableView("No sources found", systemImage: "tray",
                                        description: Text(lookup.failedAddons.isEmpty ? "None of your addons had a stream for this title."
                                                                                      : "These addons did not answer: \(lookup.failedAddons.joined(separator: ", "))."))
@@ -152,7 +157,13 @@ struct SourcesView: View {
                             }
                         }
                     } header: {
-                        Text(summary(lookup, shown: streams.count))
+                        HStack(spacing: 6) {
+                            Text(summary(lookup, shown: streams.count))
+                            if pendingProviders > 0 {
+                                ProgressView().controlSize(.mini)
+                                Text("\(pendingProviders) more searching")
+                            }
+                        }
                     } footer: {
                         if !lookup.failedAddons.isEmpty {
                             Text("Did not answer: \(lookup.failedAddons.joined(separator: ", ")). Pull down to try again.")
@@ -181,7 +192,12 @@ struct SourcesView: View {
     }
 
     private func load() async {
-        lookup = await model.streams(for: target)
+        pendingProviders = 0
+        lookup = await model.streams(for: target) { partial, pending in
+            lookup = partial
+            pendingProviders = pending
+        }
+        pendingProviders = 0
     }
 
     private func open(_ stream: StremioStream) async {

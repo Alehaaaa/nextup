@@ -113,6 +113,51 @@ public final class ProviderStore: @unchecked Sendable {
         return (results, failed.sorted())
     }
 
+    /// Like `search`, but hands over each provider's results as soon as it answers, so the list can
+    /// fill in while slow providers are still working. A provider gets `deadline` seconds in all.
+    public func searchEach(_ query: TorrentQuery, deadline: Double = 10) -> AsyncStream<(name: String, results: [TorrentResult]?)> {
+        let engines = enabledEngines.filter(\.supportsTitles)
+        return AsyncStream { continuation in
+            let task = Task {
+                await withTaskGroup(of: (String, [TorrentResult]?).self) { group in
+                    for engine in engines {
+                        group.addTask {
+                            let started = Date()
+                            do {
+                                var found = try await Self.within(deadline) { try await engine.search(query) }
+                                if query.isSeries, let season = query.season, let episode = query.episode {
+                                    found = found.filter { Self.fits($0.name, season: season, episode: episode) }
+                                }
+                                Log.info("\(engine.displayName): \(found.count) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s", "providers")
+                                return (engine.displayName, found)
+                            } catch {
+                                Log.error("\(engine.displayName) after \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(error is CancellationError ? "too slow" : Log.describe(error))", "providers")
+                                return (engine.displayName, nil)
+                            }
+                        }
+                    }
+                    for await (name, found) in group { continuation.yield((name, found)) }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Runs `operation`, giving up after `seconds`.
+    static func within<T: Sendable>(_ seconds: Double, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw CancellationError()
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw CancellationError() }
+            return first
+        }
+    }
+
     /// The episode itself, or a pack for its season (or the whole show) with no other episode named.
     static func fits(_ name: String, season: Int, episode: Int) -> Bool {
         if EpisodeMatcher.matches(name, season: season, episode: episode) { return true }

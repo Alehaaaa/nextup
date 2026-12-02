@@ -235,7 +235,8 @@ public struct TorrentEngine: Identifiable, Sendable {
             components.queryItems = (components.queryItems ?? []) + queryItems.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         }
         guard let url = components.url else { throw Failure.invalid("bad address") }
-        let timeout = TimeInterval(api["timeout_seconds"] as? Int ?? (root["request"] as? [String: Any])?["timeout_seconds"] as? Int ?? 20)
+        // Capped: one slow provider shouldn't hold up the sources list.
+        let timeout = min(8, TimeInterval(api["timeout_seconds"] as? Int ?? (root["request"] as? [String: Any])?["timeout_seconds"] as? Int ?? 8))
         let headers = ["Accept": "application/json", "User-Agent": "Nextup/1.0"]
         if method == "POST" {
             let data = try JSONSerialization.data(withJSONObject: body)
