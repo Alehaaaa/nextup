@@ -345,12 +345,14 @@ final class MPVSession {
                 MainActor.assumeIsolated {
                     guard let self, !self.pictureInPicture.isActive, !self.airPlay.isActive else { return }
                     self.player.pause()
+                    self.player.suspendVideo()
                 }
             },
             NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, !self.pictureInPicture.isActive else { return }
                     self.player.leavePictureInPicture()
+                    self.player.resumeVideo()
                 }
             },
         ]

@@ -4,8 +4,8 @@ import AVFoundation
 #endif
 
 // mpv's layer always covers the whole view; mpv itself fits (or, zoomed, crops) the picture inside it.
-// After a size change the drawable follows the layer, and a paused picture is drawn again at the new
-// size (mpv otherwise only notices on its next frame).
+// After a size change the drawable follows the layer, and once the views settle mpv reconfigures its
+// output at the new size (it doesn't notice on its own; see `MPVPlayer.refreshVideoOutput`).
 
 #if os(iOS)
 /// Hosts mpv's video layer, with the Picture in Picture layer underneath it: that one only shows
@@ -15,7 +15,7 @@ struct MPVVideoView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> HostView {
         let view = HostView(videoLayer: player.layer, pictureInPictureLayer: player.renderer?.displayLayer)
-        view.onResize = { [weak player] in player?.redrawIfPaused() }
+        view.onResize = { [weak player] in player?.refreshVideoOutput() }
         return view
     }
 
@@ -69,7 +69,7 @@ struct MPVVideoView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> HostView {
         let view = HostView(videoLayer: player.layer)
-        view.onResize = { [weak player] in player?.redrawIfPaused() }
+        view.onResize = { [weak player] in player?.refreshVideoOutput() }
         return view
     }
 

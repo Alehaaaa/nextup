@@ -140,6 +140,7 @@ final class MPVPlayer {
         chapters = []
         subtitleCue = nil
         loggedVideo = nil
+        suspendedTrack = nil
         stall = nil
         position = seconds
         duration = 0
@@ -268,11 +269,33 @@ final class MPVPlayer {
         mpv_set_property_string(mpv, "hwdec", decoder)
     }
 
-    /// Draws the current frame again. mpv only notices a new drawable size when it draws, so a paused
-    /// picture stays at its old size after a rotation until this runs.
-    func redrawIfPaused() {
-        guard isLoaded, isPaused, failure == nil else { return }
-        command("seek", "0", "relative+exact")
+    /// mpv (MPVKit's MoltenVK output) reads the layer's size only when the video output is configured,
+    /// never on its own after a rotation: it would keep drawing the old shape into a corner of the new
+    /// drawable. Reselecting the video track reconfigures the output at the new size (a blink, playing
+    /// or paused), as MPVKit's own sample does around the background.
+    func refreshVideoOutput() {
+        guard isLoaded, failure == nil, let mpv = handle, let track = string("vid"), track != "no" else { return }
+        mpv_set_property_string(mpv, "vid", "no")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            guard let self, let mpv = self.handle, self.string("vid") == "no" else { return }
+            mpv_set_property_string(mpv, "vid", track)
+        }
+    }
+
+    /// The video output goes black after the app has been in the background; MPVKit's sample drops the
+    /// video track there and picks it up again on return.
+    @ObservationIgnored private var suspendedTrack: String?
+
+    func suspendVideo() {
+        guard isLoaded, let mpv = handle, let track = string("vid"), track != "no" else { return }
+        suspendedTrack = track
+        mpv_set_property_string(mpv, "vid", "no")
+    }
+
+    func resumeVideo() {
+        guard let track = suspendedTrack, let mpv = handle else { return }
+        suspendedTrack = nil
+        mpv_set_property_string(mpv, "vid", track)
     }
 
     // MARK: State
