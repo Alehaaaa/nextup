@@ -16,8 +16,10 @@ struct MPVPlayerScreen: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// iPhone, either way round: a smaller logo and a two-line description.
     private var compact: Bool { horizontalSizeClass == .compact || verticalSizeClass == .compact }
+    private var landscapePhone: Bool { verticalSizeClass == .compact }
     #else
     private let compact = false
+    private let landscapePhone = false
     #endif
 
     private var player: MPVPlayer { session.player }
@@ -47,10 +49,13 @@ struct MPVPlayerScreen: View {
                     overlay.view(context)
                 }
             }
-            controls
-                .opacity(session.controlsVisible ? 1 : 0)
-                .allowsHitTesting(session.controlsVisible)
-                .animation(.easeInOut(duration: 0.25), value: session.controlsVisible)
+            Group {
+                controls
+                transport.ignoresSafeArea()
+            }
+            .opacity(session.controlsVisible ? 1 : 0)
+            .allowsHitTesting(session.controlsVisible)
+            .animation(.easeInOut(duration: 0.25), value: session.controlsVisible)
             SkipAndUpNext(session: session)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.bottom, session.controlsVisible ? 72 : 0)
@@ -104,6 +109,25 @@ struct MPVPlayerScreen: View {
             .glassEffect(.regular.interactive(), in: .circle)
     }
 
+    /// Back, play/pause and forward, centred on the whole screen whatever the bars above and below hold.
+    private var transport: some View {
+        GlassEffectContainer(spacing: compact ? 28 : 40) {
+            HStack(spacing: compact ? 28 : 40) {
+                transportButton("Back 10 Seconds", "gobackward.10", size: compact ? 60 : 68, glyph: compact ? 26 : 30) {
+                    session.skip(-10)
+                }
+                transportButton(session.isPaused ? "Play" : "Pause", session.isPaused ? "play.fill" : "pause.fill",
+                                size: compact ? 88 : 100, glyph: compact ? 42 : 48) {
+                    session.togglePause()
+                }
+                .keyboardShortcut(.space, modifiers: [])
+                transportButton("Forward 10 Seconds", "goforward.10", size: compact ? 60 : 68, glyph: compact ? 26 : 30) {
+                    session.skip(10)
+                }
+            }
+        }
+    }
+
     private var controls: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -127,27 +151,8 @@ struct MPVPlayerScreen: View {
 
             Spacer()
 
-            // Sized like the system player in iOS 27: a large play/pause with the skip buttons beside it.
-            GlassEffectContainer(spacing: compact ? 28 : 40) {
-                HStack(spacing: compact ? 28 : 40) {
-                    transportButton("Back 10 Seconds", "gobackward.10", size: compact ? 60 : 68, glyph: compact ? 26 : 30) {
-                        session.skip(-10)
-                    }
-                    transportButton(session.isPaused ? "Play" : "Pause", session.isPaused ? "play.fill" : "pause.fill",
-                                    size: compact ? 88 : 100, glyph: compact ? 42 : 48) {
-                        session.togglePause()
-                    }
-                    .keyboardShortcut(.space, modifiers: [])
-                    transportButton("Forward 10 Seconds", "goforward.10", size: compact ? 60 : 68, glyph: compact ? 26 : 30) {
-                        session.skip(10)
-                    }
-                }
-            }
-
-            Spacer()
-
             VStack(alignment: .leading, spacing: 8) {
-                PlayerInfoBlock(info: session.info, compact: compact)
+                PlayerInfoBlock(info: session.info, compact: compact, short: landscapePhone)
                 HStack(spacing: 12) {
                     Text(MPVOptionsMenu.clock(scrubbing ?? session.position)).monospacedDigit()
                     Slider(value: Binding(get: { scrubbing ?? session.position },

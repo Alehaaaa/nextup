@@ -41,10 +41,10 @@ final class MPVPlayer {
     private(set) var speed: Double = 1
     /// The subtitle line on screen (file time), from whichever track is selected. X-Ray syncs with it.
     private(set) var subtitleCue: SubtitleCue?
-    /// The picture's display size in pixels (aspect already applied), once the video is configured.
-    private(set) var videoSize: CGSize?
     /// Zoom to fill: the picture covers the screen and its edges are cropped, as in Apple's player.
-    var fillsScreen = false
+    var fillsScreen = false {
+        didSet { if fillsScreen != oldValue, let mpv = handle { mpv_set_property_string(mpv, "panscan", fillsScreen ? "1.0" : "0.0") } }
+    }
 
     /// Called once per file when it reaches its end.
     @ObservationIgnored var onEnd: (() -> Void)?
@@ -139,7 +139,6 @@ final class MPVPlayer {
         tracks = []
         chapters = []
         subtitleCue = nil
-        videoSize = nil
         loggedVideo = nil
         stall = nil
         position = seconds
@@ -276,12 +275,6 @@ final class MPVPlayer {
         command("seek", "0", "relative+exact")
     }
 
-    private func readVideoSize() {
-        guard let width = double("dwidth"), let height = double("dheight"), width > 0, height > 0 else { return }
-        let size = CGSize(width: width, height: height)
-        if videoSize != size { videoSize = size }
-    }
-
     // MARK: State
 
     private func poll() {
@@ -296,10 +289,8 @@ final class MPVPlayer {
                 }
                 readTracks()
                 readChapters()
-                readVideoSize()
                 Log.info("mpv loaded · \(Int(double("duration") ?? 0)) s · \(string("video-codec") ?? "-") · \(tracks.filter { $0.kind != .video }.count) audio/subtitle tracks", "mpv")
             case MPV_EVENT_VIDEO_RECONFIG:
-                readVideoSize()
                 logVideo()
             case MPV_EVENT_END_FILE:
                 if let data = event.pointee.data {

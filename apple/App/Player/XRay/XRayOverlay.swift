@@ -187,21 +187,26 @@ struct XRayOverlay: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Color.clear
-            if visible {
-                let people = controller.people(at: context.position, wholeScene: context.isPaused)
-                let songs = controller.songs(at: context.position)
-                let facts = context.isPaused ? controller.facts(at: context.position) : []
-                if !people.isEmpty || !songs.isEmpty || !facts.isEmpty {
-                    // X-Ray sits bottom-right, above the scrubber, beside the bottom-left title/info block.
-                    XRayCard(heading: controller.title == nil ? "In This Episode" : "X-Ray", people: people,
-                             songs: songs, facts: facts, expanded: context.isPaused, controller: controller, footer: footer)
-                        .padding(.trailing)
-                        .padding(.top, 72)
-                        .padding(.bottom, 132)
-                        .frame(maxHeight: .infinity, alignment: .bottomTrailing)
-                        .transition(.opacity)
+        GeometryReader { geometry in
+            let portrait = geometry.size.height > geometry.size.width
+            ZStack(alignment: portrait ? .top : .bottomTrailing) {
+                Color.clear
+                if visible {
+                    let people = controller.people(at: context.position, wholeScene: context.isPaused)
+                    let songs = controller.songs(at: context.position)
+                    let facts = context.isPaused ? controller.facts(at: context.position) : []
+                    if !people.isEmpty || !songs.isEmpty || !facts.isEmpty {
+                        // Never over the controls. Landscape: bottom-right, above the scrubber, beside the
+                        // title block and clear of play/pause. Portrait: between the top bar and play/pause.
+                        XRayCard(heading: controller.title == nil ? "In This Episode" : "X-Ray", people: people,
+                                 songs: songs, facts: facts, expanded: context.isPaused, controller: controller,
+                                 footer: footer, width: portrait ? nil : 250)
+                            .padding(.horizontal)
+                            .padding(.top, 72)
+                            .padding(.bottom, portrait ? geometry.size.height / 2 + 64 : 132)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: portrait ? .top : .bottomTrailing)
+                            .transition(.opacity)
+                    }
                 }
             }
         }
@@ -228,6 +233,8 @@ private struct XRayCard: View {
     let expanded: Bool
     let controller: XRayController
     let footer: String
+    /// Fixed beside the title block; nil fills the width (portrait).
+    let width: CGFloat?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -246,7 +253,8 @@ private struct XRayCard: View {
             }
         }
         .padding(14)
-        .frame(width: 280, alignment: .leading)
+        .frame(width: width, alignment: .leading)
+        .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 

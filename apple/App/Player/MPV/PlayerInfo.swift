@@ -75,6 +75,8 @@ struct PlayerInfo: Equatable {
 struct PlayerInfoBlock: View {
     let info: PlayerInfo
     let compact: Bool
+    /// An iPhone on its side: no description and a narrower block, so it stays clear of play/pause.
+    var short = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 4 : 6) {
@@ -88,14 +90,14 @@ struct PlayerInfoBlock: View {
                     .foregroundStyle(.white.opacity(0.8))
                     .lineLimit(1)
             }
-            if !info.overview.isEmpty {
+            if !info.overview.isEmpty, !short {
                 Text(info.overview.readable)
                     .font(compact ? .caption : .subheadline)
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(compact ? 2 : 3)
             }
         }
-        .frame(maxWidth: 440, alignment: .leading)
+        .frame(maxWidth: short ? 280 : 440, alignment: .leading)
         .shadow(color: .black.opacity(0.6), radius: 6)
         .allowsHitTesting(false)
     }
@@ -107,7 +109,7 @@ struct PlayerInfoBlock: View {
             AsyncImage(url: url) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFit()
-                        .frame(maxWidth: compact ? 180 : 260, maxHeight: compact ? 48 : 72, alignment: .leading)
+                        .frame(maxWidth: compact ? 180 : 260, maxHeight: short ? 40 : compact ? 48 : 72, alignment: .leading)
                         .accessibilityLabel(info.title)
                 } else {
                     title
