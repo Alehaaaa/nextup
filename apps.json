@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/8d752e8ebade315f9aa59ee47c07090434b7da05/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/aefb8992fc3f59b097f96f94529be9a19cd8515f/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/8d752e8ebade315f9aa59ee47c07090434b7da05/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/aefb8992fc3f59b097f96f94529be9a19cd8515f/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.76",
+          "buildVersion": "202612030916",
+          "date": "2026-12-03T09:22:30Z",
+          "localizedDescription": "What's new:\n• Player: after a rotation, have mpv reconfigure its output at the new size (MPVKit's MoltenVK output only reads the layer size on reconfigure, so it kept drawing the old shape into a corner); drop and restore the video track around the background, as MPVKit's sample does, against the black picture on return (aefb8992)\n\nBuild 202612030916 from swift@aefb899\nhttps://github.com/Alehaaaa/nextup/compare/8d752e8...aefb899",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-76-aefb899/nextup-native-ios-76-aefb899.ipa",
+          "size": 16829162,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.74",
           "buildVersion": "202612030809",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Player: recover when VideoToolbox loses its session (fresh hardware decoder, then software for the rest of the file) (6233e7d6)\n\nBuild 202612021927 from swift@6233e7d\nhttps://github.com/Alehaaaa/nextup/compare/4137123...6233e7d",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-64-6233e7d/nextup-native-ios-64-6233e7d.ipa",
           "size": 16240233,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.63",
-          "buildVersion": "202612021826",
-          "date": "2026-12-02T18:31:18Z",
-          "localizedDescription": "What's new:\n• X-Ray: bottom-align the card on the right, beside the title block (944c9c50)\n• X-Ray: move the card to the right side of the player (090638c3)\n• X-Ray: show Amazon music and trivia on dataset movies too (f604829a)\n• X-Ray: fetch live Amazon X-Ray for TV episodes (45551153)\n\nBuild 202612021826 from swift@4137123\nhttps://github.com/Alehaaaa/nextup/compare/6677a35...4137123",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-63-4137123/nextup-native-ios-63-4137123.ipa",
-          "size": 15996899,
           "minOSVersion": "26.0"
         }
       ],
