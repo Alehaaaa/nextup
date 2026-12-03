@@ -64,6 +64,11 @@ final class MPVPlayer {
     /// memory (a fresh session, after the first one failed), or software after a second failure.
     @ObservationIgnored private var decoder = "videotoolbox"
     @ObservationIgnored private var decoderChangedAt = Date.distantPast
+    @ObservationIgnored private var loggedVideo: String?
+    /// The last message mpv logged, so a warning repeated every frame is written once.
+    @ObservationIgnored private var lastLogText = ""
+    /// The picture's time and the sound's time when the picture last moved.
+    @ObservationIgnored private var stall: (video: Double, audio: Double)?
 
     init() {
         guard let mpv = mpv_create() else {
@@ -89,7 +94,7 @@ final class MPVPlayer {
         set("sub-use-margins", "no")
         set("sub-font-size", "40")
         set("user-agent", "Nextup/1.0")
-        _ = mpv_request_log_messages(mpv, "error")
+        _ = mpv_request_log_messages(mpv, "warn")
         if mpv_initialize(mpv) < 0 {
             failure = "The player engine could not start."
             Log.error("mpv_initialize failed", "mpv")
@@ -135,6 +140,8 @@ final class MPVPlayer {
         chapters = []
         subtitleCue = nil
         videoSize = nil
+        loggedVideo = nil
+        stall = nil
         position = seconds
         duration = 0
         if decoder != "videotoolbox" {
@@ -233,6 +240,30 @@ final class MPVPlayer {
                                  : "mpv restarts the hardware decoder", "mpv")
     }
 
+    /// The sound plays on but the picture hasn't moved for a few seconds: the decoder produces no
+    /// frames (a black screen with sound). Step down the decoders as if it had reported an error.
+    private func watchForStalledVideo() {
+        guard isLoaded, !isPaused, !isBuffering, !reachedEnd, string("vid") != "no",
+              let video = double("time-pos"), let audio = double("audio-pts") else { stall = nil; return }
+        guard let last = stall, last.video == video else { stall = (video, audio); return }
+        guard audio - last.audio > 4, decoder != "no" else { return }
+        Log.error("mpv picture stuck at \(Int(video)) s while the sound plays (\(string("hwdec-current") ?? "-"))", "mpv")
+        stall = (video, audio)
+        hardwareDecoderFailed()
+    }
+
+    /// One line per video configuration: codec, pixel format, colour and decoder, for the log.
+    private func logVideo() {
+        let line = [string("video-codec"), string("video-params/pixelformat"), string("video-params/hw-pixelformat"),
+                    string("video-params/primaries"), string("video-params/gamma"),
+                    "\(Int(double("dwidth") ?? 0))×\(Int(double("dheight") ?? 0))",
+                    "hwdec \(string("hwdec-current") ?? "-")"]
+            .compactMap { $0 }.joined(separator: " · ")
+        guard line != loggedVideo else { return }
+        loggedVideo = line
+        Log.info("mpv video · \(line)", "mpv")
+    }
+
     private func setHardwareDecoder() {
         guard let mpv = handle else { return }
         mpv_set_property_string(mpv, "hwdec", decoder)
@@ -269,6 +300,7 @@ final class MPVPlayer {
                 Log.info("mpv loaded · \(Int(double("duration") ?? 0)) s · \(string("video-codec") ?? "-") · \(tracks.filter { $0.kind != .video }.count) audio/subtitle tracks", "mpv")
             case MPV_EVENT_VIDEO_RECONFIG:
                 readVideoSize()
+                logVideo()
             case MPV_EVENT_END_FILE:
                 if let data = event.pointee.data {
                     let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
@@ -283,7 +315,11 @@ final class MPVPlayer {
                     let msg = data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
                     let text = String(cString: msg.text).trimmingCharacters(in: .whitespacesAndNewlines)
                     // Messages can hold the stream URL; drop anything that looks like one.
-                    if !text.contains("://") { Log.error("mpv \(String(cString: msg.prefix)): \(text)", "mpv") }
+                    if !text.contains("://"), text != lastLogText {
+                        lastLogText = text
+                        let line = "mpv \(String(cString: msg.prefix)): \(text)"
+                        if msg.log_level.rawValue <= MPV_LOG_LEVEL_ERROR.rawValue { Log.error(line, "mpv") } else { Log.info(line, "mpv") }
+                    }
                     if text.contains("hardware accelerator failed") || text.contains("invalid session") { hardwareDecoderFailed() }
                 }
             default:
@@ -296,6 +332,7 @@ final class MPVPlayer {
         isBuffering = (flag("paused-for-cache") ?? false) || (!isLoaded && failure == nil)
         reachedEnd = flag("eof-reached") ?? false
         readSubtitleCue()
+        watchForStalledVideo()
         if reachedEnd, !endReported {
             endReported = true
             onEnd?()
