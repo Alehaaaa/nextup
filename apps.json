@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/664831be3d92c6c0ce7436c85977a8e563a2eca2/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/4710a28866774b0d280d0322e126920a891ae9a3/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/664831be3d92c6c0ce7436c85977a8e563a2eca2/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/4710a28866774b0d280d0322e126920a891ae9a3/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.73",
+          "buildVersion": "202612030750",
+          "date": "2026-12-03T07:54:19Z",
+          "localizedDescription": "What's new:\n• Release source: list versions highest first, so a run that finishes late can't push an older build to the top (4710a288)\n\nBuild 202612030750 from swift@4710a28\nhttps://github.com/Alehaaaa/nextup/compare/664831b...4710a28",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-73-4710a28/nextup-native-ios-73-4710a28.ipa",
+          "size": 16574319,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.71",
           "buildVersion": "202612030748",
@@ -31,21 +40,21 @@
           "minOSVersion": "26.0"
         },
         {
-          "version": "0.1.69",
-          "buildVersion": "202612022355",
-          "date": "2026-12-03T00:02:45Z",
-          "localizedDescription": "What's new:\n• Player: picture sized to the video and animated with rotation, paused frames redrawn after a turn, pinch or menu to zoom to fill; larger iOS 27-style transport and one size for every top-bar button\n\nBuild 202612022355 from swift@e1fcee1\nhttps://github.com/Alehaaaa/nextup/commit/e1fcee1c4d07373162dd92d30abb1b742614ab34",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-69-e1fcee1/nextup-native-ios-69-e1fcee1.ipa",
-          "size": 16827656,
-          "minOSVersion": "26.0"
-        },
-        {
           "version": "0.1.70",
           "buildVersion": "202612022350",
           "date": "2026-12-02T23:54:32Z",
           "localizedDescription": "What's new:\n• Player: picture sized to the video and animated with rotation, paused frames redrawn after a turn, pinch or menu to zoom to fill; larger iOS 27-style transport and one size for every top-bar button (e1fcee1c)\n\nBuild 202612022350 from swift@e1fcee1\nhttps://github.com/Alehaaaa/nextup/compare/f971afe...e1fcee1",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-70-e1fcee1/nextup-native-ios-70-e1fcee1.ipa",
           "size": 16573349,
+          "minOSVersion": "26.0"
+        },
+        {
+          "version": "0.1.69",
+          "buildVersion": "202612022355",
+          "date": "2026-12-03T00:02:45Z",
+          "localizedDescription": "What's new:\n• Player: picture sized to the video and animated with rotation, paused frames redrawn after a turn, pinch or menu to zoom to fill; larger iOS 27-style transport and one size for every top-bar button\n\nBuild 202612022355 from swift@e1fcee1\nhttps://github.com/Alehaaaa/nextup/commit/e1fcee1c4d07373162dd92d30abb1b742614ab34",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-69-e1fcee1/nextup-native-ios-69-e1fcee1.ipa",
+          "size": 16827656,
           "minOSVersion": "26.0"
         },
         {
@@ -91,15 +100,6 @@
           "localizedDescription": "What's new:\n• YouTube on the device: InnerTube search and HLS/MP4 streams; trailers and Clips play in the app with the system player, IMDb's trailer as backup; YouTube in Watch (6677a35a)\n\nBuild 202612021815 from swift@6677a35\nhttps://github.com/Alehaaaa/nextup/compare/a3d8102...6677a35",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-62-6677a35/nextup-native-ios-62-6677a35.ipa",
           "size": 16227994,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.58",
-          "buildVersion": "202612021810",
-          "date": "2026-12-02T18:15:28Z",
-          "localizedDescription": "What's new:\n• Player: picture follows rotation, subtitles sized to the picture, details block (logo, facts, description) over the timeline\n\nBuild 202612021810 from swift@a3d8102\nhttps://github.com/Alehaaaa/nextup/compare/6677a35...a3d8102",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-58-a3d8102/nextup-native-ios-58-a3d8102.ipa",
-          "size": 16154773,
           "minOSVersion": "26.0"
         },
         {
