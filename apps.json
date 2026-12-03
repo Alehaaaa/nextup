@@ -22,6 +22,15 @@
       "screenshots": {},
       "versions": [
         {
+          "version": "0.1.69",
+          "buildVersion": "202612022355",
+          "date": "2026-12-03T00:02:45Z",
+          "localizedDescription": "What's new:\n• Player: picture sized to the video and animated with rotation, paused frames redrawn after a turn, pinch or menu to zoom to fill; larger iOS 27-style transport and one size for every top-bar button\n\nBuild 202612022355 from swift@e1fcee1\nhttps://github.com/Alehaaaa/nextup/commit/e1fcee1c4d07373162dd92d30abb1b742614ab34",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-69-e1fcee1/nextup-native-ios-69-e1fcee1.ipa",
+          "size": 16827656,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.1.70",
           "buildVersion": "202612022350",
           "date": "2026-12-02T23:54:32Z",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Player: picture follows rotation, subtitles sized to the picture, details block (logo, facts, description) over the timeline (a3d8102a)\n\nBuild 202612021806 from swift@a3d8102\nhttps://github.com/Alehaaaa/nextup/compare/ec21c3f...a3d8102",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-59-a3d8102/nextup-native-ios-59-a3d8102.ipa",
           "size": 15914962,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.57",
-          "buildVersion": "202612021545",
-          "date": "2026-12-02T15:51:11Z",
-          "localizedDescription": "What's new:\n• Player: brightness and volume swipes only on the outer thirds; the middle ignores vertical swipes (ec21c3f7)\n\nBuild 202612021545 from swift@ec21c3f\nhttps://github.com/Alehaaaa/nextup/compare/35ec517...ec21c3f",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-57-ec21c3f/nextup-native-ios-57-ec21c3f.ipa",
-          "size": 16133700,
           "minOSVersion": "26.0"
         }
       ],
