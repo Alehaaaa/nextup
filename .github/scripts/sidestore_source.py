@@ -221,7 +221,18 @@ def main() -> None:
         "minOSVersion": min_os,
     }
 
-    versions = ([new_version] + previous_versions)[: args.keep]
+    # Highest version first, whichever run finished last: two runs of one push (a push and a manual
+    # dispatch) can finish out of order, and the source's first entry is what SideStore offers.
+    def version_key(v: dict) -> tuple:
+        parts = []
+        for part in str(v.get("version", "0")).split("."):
+            try:
+                parts.append(int(part))
+            except ValueError:
+                parts.append(0)
+        return tuple(parts)
+
+    versions = sorted([new_version] + previous_versions, key=version_key, reverse=True)[: args.keep]
 
     source = {
         "name": "Nextup",
