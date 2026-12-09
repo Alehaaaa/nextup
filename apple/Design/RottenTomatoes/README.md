@@ -6,6 +6,9 @@ inline (`<svg type="positive">`, `type="certified-text"`, ...), taken from the c
 (github.com/NuvioMedia/NuvioMobile, assets/ratings/icons). The app's asset catalog
 (App/Resources/Assets.xcassets/Ratings/rating-rt-*.imageset) holds vector PDFs converted 1:1 from
 these files with CairoSVG, because asset-catalog SVG support skips masks and CSS that they use.
+Each `<mask>` in them is a single solid white shape, so the conversion swaps it for a `<clipPath>` with
+the same shape (the same picture): iOS clipped the PDF soft masks too tightly at icon size, cutting
+the tomato's right edge and the splat's bottom.
 
 How they are used (rottentomatoes.com/about and /help_desk/licensing):
 
