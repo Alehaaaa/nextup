@@ -28,10 +28,22 @@ struct DownloadRecord: Codable, Identifiable, Hashable {
 
     var fraction: Double { totalBytes > 0 ? Double(receivedBytes) / Double(totalBytes) : 0 }
 
+    var episodeCode: String? {
+        guard let season, let episode else { return nil }
+        return String(format: "S%02dE%02d", season, episode)
+    }
+
     var displayTitle: String {
         guard let season, let episode else { return item.title }
         return String(format: "S%02dE%02d", season, episode) + (episodeTitle.map { " · \($0)" } ?? "")
     }
+}
+
+/// A show that keeps its next few episodes on the device (set on the show's page).
+struct AutoDownloadRule: Codable, Hashable, Identifiable {
+    var item: MediaItem
+    var count: Int
+    var id: String { item.id }
 }
 
 /// Background downloads with `URLSession`: they keep going when the app is in the background or
@@ -50,10 +62,16 @@ final class DownloadManager {
     /// Set from Settings → Downloads; applied per request, so running downloads keep their setting.
     @ObservationIgnored var allowsCellular = true
     private let key = "nextup.downloads.v1"
+    private let autoKey = "nextup.downloads.auto.v1"
+    /// Shows that keep their next episodes downloaded, by title id.
+    private(set) var autoRules: [String: AutoDownloadRule] = [:]
+    /// Called for every new download, so the app can keep the title's page for offline use.
+    @ObservationIgnored var onStart: (@MainActor (DownloadRecord) -> Void)?
 
     init(defaults: DefaultsStore) {
         self.defaults = defaults
         records = defaults.load([DownloadRecord].self, key: key) ?? []
+        autoRules = defaults.load([String: AutoDownloadRule].self, key: autoKey) ?? [:]
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
@@ -106,6 +124,17 @@ final class DownloadManager {
         records.insert(record, at: 0)
         save()
         task.resume()
+        onStart?(record)
+    }
+
+    // MARK: Auto-download
+
+    /// How many upcoming episodes this show keeps downloaded; 0 when it doesn't.
+    func autoDownloadCount(for id: String) -> Int { autoRules[id]?.count ?? 0 }
+
+    func setAutoDownload(_ item: MediaItem, count: Int) {
+        if count > 0 { autoRules[item.id] = AutoDownloadRule(item: item, count: count) } else { autoRules[item.id] = nil }
+        defaults.save(autoRules, key: autoKey)
     }
 
     func pause(_ id: String) {

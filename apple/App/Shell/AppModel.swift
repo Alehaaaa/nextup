@@ -40,6 +40,10 @@ final class AppModel {
 
     /// What each Home row last loaded, so rows keep their titles while they reload.
     @ObservationIgnored var homeRowCache: [String: HomeRowState] = [:]
+    /// Shows whose auto-downloads are being topped up right now.
+    @ObservationIgnored var autoDownloadsRunning: Set<String> = []
+    /// The finished episode each show last topped up after, so it happens once per episode.
+    @ObservationIgnored var autoDownloadTriggers: [String: String] = [:]
 
     /// A stream the system player could not open; Root shows a system alert offering other players.
     var playbackFailure: PlaybackFailure?
@@ -59,6 +63,7 @@ final class AppModel {
         self.preferredDebrid = defaults.defaults.string(forKey: Keys.preferredDebrid).flatMap(DebridService.init(rawValue:))
         downloads.allowsCellular = preferences.downloadOverCellular
         seedBuildTimeTMDBToken()
+        downloads.onStart = { [weak self] record in self?.keepForOffline(record) }
     }
 
     enum Keys {
@@ -388,7 +393,7 @@ final class AppModel {
         return nil
     }
 
-    private func episodes(of item: MediaItem, season: Int) async -> [Episode]? {
+    func episodes(of item: MediaItem, season: Int) async -> [Episode]? {
         if let tmdbID = item.tmdbID, tmdb.isConfigured {
             return try? await tmdb.season(tmdbID: tmdbID, number: season)
         }
@@ -420,6 +425,12 @@ final class AppModel {
     func record(_ entry: WatchProgress) {
         progress.record(entry)
         progressRevision += 1
+        // Finishing an episode of a show that keeps its next episodes: queue the one that's now due.
+        if entry.season != nil, entry.isFinished, downloads.autoDownloadCount(for: entry.item.id) > 0,
+           autoDownloadTriggers[entry.item.id] != entry.playbackKey {
+            autoDownloadTriggers[entry.item.id] = entry.playbackKey
+            Task { await topUpAutoDownloads(for: entry.item) }
+        }
     }
 
     func removeFromContinueWatching(_ id: String) {

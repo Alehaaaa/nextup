@@ -60,7 +60,11 @@ struct NextupApp: App {
                 .environment(model)
                 .environment(sync)
                 // Sync when the app opens, comes back, or goes away.
-                .task { await sync.syncNow() }
+                .task {
+                    await sync.syncNow()
+                    // Shows set to keep their next episodes: queue whatever became due elsewhere.
+                    await model.topUpAllAutoDownloads()
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .inactive { Task { await sync.syncNow() } }
                 }

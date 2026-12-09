@@ -47,6 +47,9 @@ struct PosterCard: View {
     var progress: Double? = nil
     var caption: String? = nil
     var showsTitle = true
+    /// A download still arriving: the poster is uncovered by a sweep with the percentage on top.
+    var downloadFraction: Double? = nil
+    var downloadStatus: String? = nil
 
     var body: some View {
         let width = self.width ?? Theme.railPosterWidth
@@ -55,6 +58,9 @@ struct PosterCard: View {
                 .frame(width: width, height: width / Theme.posterAspect)
                 .overlay(alignment: .bottom) {
                     if let progress, progress > 0 { ProgressView(value: progress).padding(10) }
+                }
+                .overlay {
+                    if let downloadFraction { DownloadSweep(fraction: downloadFraction, status: downloadStatus) }
                 }
                 .modifier(CardShape())
             if showsTitle {

@@ -95,17 +95,13 @@ struct DownloadsView: View {
         .menuActionDismissBehavior(.disabled)
     }
 
-    @ViewBuilder
+    /// Opens the same detail page as Home (cached, so it works offline); Play and the rest are in
+    /// the hold menu.
     private func card(_ group: DownloadGroup) -> some View {
-        let poster = PosterCard(item: group.item, progress: group.isShow ? nil : group.activeFraction, caption: group.caption)
-        Group {
-            if group.isShow {
-                NavigationLink { DownloadedShowView(item: group.item) } label: { poster }
-            } else if let record = group.finished.first {
-                Button { playLocal(record) } label: { poster }
-            } else {
-                NavigationLink { DownloadManagerView() } label: { poster }
-            }
+        let sweep = group.sweep
+        return NavigationLink(value: group.item) {
+            PosterCard(item: group.item, caption: group.caption,
+                       downloadFraction: sweep?.fraction, downloadStatus: sweep?.status)
         }
         .buttonStyle(.plain)
         .contextMenu { menu(for: group) }
@@ -130,6 +126,9 @@ struct DownloadsView: View {
             case .finished:
                 EmptyView()
             }
+        }
+        if group.item.kind == .series {
+            AutoDownloadPicker(item: group.item)
         }
         TitleContextMenu(item: group.item)
         Button(role: .destructive) {
@@ -177,9 +176,16 @@ struct DownloadGroup: Identifiable {
     var finished: [DownloadRecord] { records.filter { $0.state == .finished } }
     var active: [DownloadRecord] { records.filter { $0.state != .finished } }
 
-    var activeFraction: Double? {
-        guard finished.isEmpty, let record = active.first, record.state == .downloading || record.state == .paused else { return nil }
-        return record.fraction
+    /// The sweep over the poster while anything of this title is still arriving.
+    var sweep: (fraction: Double, status: String?)? {
+        let active = self.active
+        guard let first = active.first else { return nil }
+        guard isShow else { return (first.fraction, first.sweepStatus) }
+        if active.count == 1 {
+            return (first.fraction, first.sweepStatus ?? first.episodeCode)
+        }
+        let status = active.allSatisfy { $0.state == .paused } ? "Paused" : "\(active.count) episodes"
+        return (active.combinedFraction, status)
     }
 
     var caption: String {
@@ -196,7 +202,10 @@ struct DownloadGroup: Identifiable {
         case .failed: return "Failed"
         case .paused: return "Paused"
         case .queued: return "Waiting"
-        default: return "\(Int(record.fraction * 100))%"
+        default:
+            // The percentage is on the poster; the caption says how much has arrived.
+            guard let received = Format.bytes(record.receivedBytes), let total = Format.bytes(record.totalBytes) else { return "Downloading" }
+            return "\(received) of \(total)"
         }
     }
 
@@ -212,5 +221,33 @@ struct DownloadGroup: Identifiable {
             byID[record.item.id]?.records.append(record)
         }
         return order.compactMap { byID[$0] }
+    }
+}
+
+/// The Auto-Download submenu for a show: keep its next episodes on the device, counted from where
+/// Continue Watching is. Finishing an episode queues the next one.
+struct AutoDownloadPicker: View {
+    @Environment(AppModel.self) private var model
+    let item: MediaItem
+    static let counts = [0, 1, 2, 3, 5, 10]
+
+    var body: some View {
+        Picker(selection: Binding(get: { model.downloads.autoDownloadCount(for: item.id) },
+                                  set: { model.setAutoDownload(item, count: $0) })) {
+            ForEach(Self.counts, id: \.self) { count in
+                Text(Self.title(count)).tag(count)
+            }
+        } label: {
+            Label("Auto-Download", systemImage: "arrow.down.circle.dotted")
+        }
+        .pickerStyle(.menu)
+    }
+
+    static func title(_ count: Int) -> String {
+        switch count {
+        case 0: return "Off"
+        case 1: return "Next Episode"
+        default: return "Next \(count) Episodes"
+        }
     }
 }

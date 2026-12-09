@@ -24,6 +24,8 @@ struct TitleDetailView: View {
     @State private var trailerMessage: String?
     @State private var ratings: [Rating] = []
     @State private var findingSource = false
+    /// Episode details for downloaded episodes in other seasons, by "S1E2".
+    @State private var downloadedEpisodeInfo: [String: Episode] = [:]
 
     init(item: MediaItem) {
         _item = State(initialValue: item)
@@ -41,7 +43,10 @@ struct TitleDetailView: View {
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary).padding(.horizontal, Theme.gutter)
                 }
-                if item.kind == .series { episodesSection }
+                if item.kind == .series {
+                    downloadedSection
+                    episodesSection
+                }
                 if let detail, !(detail.cast.isEmpty && detail.creatorRefs.isEmpty) { castRail(detail) }
                 if let collection, collection.parts.count > 1 {
                     PosterRail(title: collection.ref.name, items: collection.parts, seeAll: .collection(collection.ref)) { part in
@@ -74,6 +79,7 @@ struct TitleDetailView: View {
             ToolbarItem(placement: .primaryAction) { moreMenu }
         }
         .task { await load() }
+        .task(id: downloadedSeasonsKey) { await loadDownloadedEpisodeInfo() }
         .task(id: ratingsKey) { ratings = await model.ratings(for: item) }
         .overlay {
             if loadingTrailer { ProgressView("Loading trailer…").padding().glassEffect(in: .rect(cornerRadius: Theme.corner)) }
@@ -176,6 +182,7 @@ struct TitleDetailView: View {
                 if item.kind == .series {
                     Button { playRandom() } label: { Label("Play Random Episode", systemImage: "dice") }
                         .disabled(episodes.isEmpty)
+                    AutoDownloadPicker(item: item)
                 }
                 Button { model.toggleFavorite(item) } label: {
                     model.isFavorite(item)
@@ -247,6 +254,11 @@ struct TitleDetailView: View {
 
     private var movieDownload: DownloadRecord? { model.downloads.record(for: item.id) }
 
+    /// This show's episodes still arriving.
+    private var activeEpisodeDownloads: [DownloadRecord] {
+        model.downloads.downloadedEpisodes(of: item).filter { $0.state != .finished }
+    }
+
     @ViewBuilder
     private var downloadButton: some View {
         if item.kind == .movie {
@@ -254,16 +266,51 @@ struct TitleDetailView: View {
             case .finished?:
                 actionButton("Downloaded", symbol: "checkmark.circle.fill") {}
                     .disabled(true)
-            case .downloading?, .queued?:
-                actionButton("Downloading", symbol: "arrow.down.circle.dotted") {}
-                    .disabled(true)
-            default:
+            case nil:
                 actionButton("Download", symbol: "arrow.down.circle") { download(SourceTarget(item: item, intent: .download)) }
+            case let state?:
+                // A ring fills around the icon as the file arrives; tap pauses or resumes.
+                let record = movieDownload!
+                dialButton(fraction: record.fraction, running: state == .downloading || state == .queued) {
+                    if state == .downloading || state == .queued { model.downloads.pause(record.id) } else { model.downloads.resume(record.id) }
+                }
+            }
+        } else if !activeEpisodeDownloads.isEmpty {
+            let active = activeEpisodeDownloads
+            let running = active.contains { $0.state == .downloading || $0.state == .queued }
+            dialButton(fraction: active.count == 1 ? active[0].fraction : active.combinedFraction, running: running) {
+                for record in active {
+                    if running { if record.state == .downloading || record.state == .queued { model.downloads.pause(record.id) } }
+                    else { model.downloads.resume(record.id) }
+                }
             }
         } else {
             actionButton(seriesDownloadTitle, symbol: "arrow.down.circle") { downloadSeries() }
                 .disabled(episodes.isEmpty)
         }
+    }
+
+    /// The download button while something downloads: the icon becomes a filling ring.
+    @ViewBuilder
+    private func dialButton(fraction: Double, running: Bool, action: @escaping () -> Void) -> some View {
+        let percent = "\(Int((fraction * 100).rounded(.down)))%"
+        let label = Label {
+            Text(running ? "Downloading \(percent)" : "Paused \(percent)").monospacedDigit()
+        } icon: {
+            DownloadDial(fraction: fraction, paused: !running)
+        }
+        Group {
+            if isCompact {
+                Button(action: action) { label }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+            } else {
+                Button(action: action) { label }
+                    .buttonStyle(.glass)
+            }
+        }
+        .accessibilityLabel(running ? "Pause download, \(percent)" : "Resume download, \(percent)")
     }
 
     private var seriesDownloadTitle: String {
@@ -417,6 +464,84 @@ struct TitleDetailView: View {
         return Array(Set(addonEpisodes.map(\.season))).sorted()
     }
 
+    private func downloadRecord(for episode: Episode) -> DownloadRecord? {
+        model.downloads.record(for: "\(item.id):\(episode.season):\(episode.number)")
+    }
+
+    /// Every episode of this show on the device or on its way, in order.
+    private var downloadedEpisodes: [DownloadRecord] {
+        model.downloads.downloadedEpisodes(of: item)
+            .sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
+    }
+
+    private var downloadedSeasonsKey: [Int] {
+        Array(Set(downloadedEpisodes.compactMap(\.season))).sorted()
+    }
+
+    /// Stills and synopses for the downloaded episodes (from the cache when offline).
+    private func loadDownloadedEpisodeInfo() async {
+        for season in downloadedSeasonsKey where !downloadedEpisodeInfo.keys.contains(where: { $0.hasPrefix("S\(season)E") }) {
+            for episode in await model.episodes(of: item, season: season) ?? [] {
+                downloadedEpisodeInfo[episode.id] = episode
+            }
+        }
+    }
+
+    private func episode(for record: DownloadRecord) -> Episode {
+        let season = record.season ?? 1, number = record.episode ?? 1
+        if let known = downloadedEpisodeInfo["S\(season)E\(number)"] ?? episodes.first(where: { $0.season == season && $0.number == number }) {
+            return known
+        }
+        return Episode(season: season, number: number, title: record.episodeTitle ?? "Episode \(number)")
+    }
+
+    /// The show's episodes on this device, above the season rail; they play offline.
+    @ViewBuilder
+    private var downloadedSection: some View {
+        let records = downloadedEpisodes
+        let keep = model.downloads.autoDownloadCount(for: item.id)
+        if !records.isEmpty || keep > 0 {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Downloaded").font(.headline)
+                    Spacer()
+                    Menu {
+                        AutoDownloadPicker(item: item)
+                    } label: {
+                        Text(keep > 0 ? "Auto: \(AutoDownloadPicker.title(keep))" : "Auto-Download Off")
+                            .font(.subheadline)
+                    }
+                    .fixedSize()
+                }
+                .padding(.horizontal, Theme.gutter)
+                if records.isEmpty {
+                    Text("The next \(keep == 1 ? "episode" : "\(keep) episodes") will download when a source is found.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .padding(.horizontal, Theme.gutter)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 14) {
+                            ForEach(records) { record in
+                                let saved = self.episode(for: record)
+                                Button { openSources(for: saved) } label: {
+                                    EpisodeCard(episode: saved, progress: progress(for: saved), watched: isWatched(saved),
+                                                hidesSpoilers: model.hidesSpoilers(item, season: saved.season, episode: saved.number),
+                                                width: isCompact ? 220 : 300, download: record, showsSeason: true)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu { episodeMenu(saved) }
+                            }
+                        }
+                        .padding(.horizontal, Theme.gutter)
+                        .scrollTargetLayout()
+                    }
+                    .scrollClipDisabled()
+                    .scrollTargetBehavior(.viewAligned)
+                }
+            }
+        }
+    }
+
     /// Season menu, then an episode rail (the same on iPhone, iPad and Mac).
     @ViewBuilder
     private var episodesSection: some View {
@@ -432,7 +557,7 @@ struct TitleDetailView: View {
                             Button { openSources(for: episode) } label: {
                                 EpisodeCard(episode: episode, progress: progress(for: episode), watched: isWatched(episode),
                                             hidesSpoilers: model.hidesSpoilers(item, season: episode.season, episode: episode.number),
-                                            width: isCompact ? 260 : 340)
+                                            width: isCompact ? 260 : 340, download: downloadRecord(for: episode))
                             }
                             .buttonStyle(.plain)
                             .contextMenu { episodeMenu(episode) }
@@ -470,9 +595,21 @@ struct TitleDetailView: View {
                 sourceTarget = SourceTarget(item: item, season: episode.season, episode: episode.number, episodeTitle: episode.title)
             } label: { Label("Choose Source…", systemImage: "list.bullet") }
         }
-        if let record = model.downloads.record(for: "\(item.id):\(episode.season):\(episode.number)") {
-            Button {} label: { Label(record.state == .finished ? "Downloaded" : "Downloading", systemImage: "arrow.down.circle.fill") }
-                .disabled(true)
+        if let record = downloadRecord(for: episode) {
+            switch record.state {
+            case .finished:
+                Button {} label: { Label("Downloaded", systemImage: "arrow.down.circle.fill") }
+                    .disabled(true)
+            case .downloading, .queued:
+                Button { model.downloads.pause(record.id) } label: { Label("Pause Download", systemImage: "pause") }
+            case .paused, .failed:
+                Button { model.downloads.resume(record.id) } label: {
+                    Label(record.state == .failed ? "Retry Download" : "Resume Download", systemImage: "arrow.clockwise")
+                }
+            }
+            Button(role: .destructive) { model.downloads.delete(record.id) } label: {
+                Label(record.state == .finished ? "Delete Download" : "Cancel Download", systemImage: "trash")
+            }
         } else {
             Button {
                 download(SourceTarget(item: item, season: episode.season, episode: episode.number, episodeTitle: episode.title))
@@ -611,6 +748,8 @@ struct TitleDetailView: View {
         }
         // Ask the addons now, so Play and the sources sheet open with their answers ready.
         model.prefetchStreams(for: primaryTarget)
+        // A show that keeps its next episodes: queue any that became due.
+        if item.kind == .series { Task { await model.topUpAutoDownloads(for: item) } }
     }
 
     private func loadEpisodes() async {
@@ -633,6 +772,9 @@ private struct EpisodeCard: View {
     /// Hide Spoilers: blur the still, title and synopsis of an episode not watched yet.
     var hidesSpoilers = false
     var width: CGFloat
+    var download: DownloadRecord? = nil
+    /// "S1 · E2" instead of "E2", for rails that mix seasons.
+    var showsSeason = false
 
     private var isUpcoming: Bool { episode.airDate.map { $0 > Date() } ?? false }
 
@@ -647,6 +789,21 @@ private struct EpisodeCard: View {
                             .padding(.horizontal, 10).padding(.bottom, 10)
                     }
                 }
+                .overlay {
+                    if let download, download.state != .finished {
+                        DownloadSweep(fraction: download.fraction, status: download.sweepStatus, compact: true)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if download?.state == .finished {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.title3)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .black.opacity(0.5))
+                            .padding(8)
+                            .accessibilityLabel("Downloaded")
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
                     if watched {
                         Image(systemName: "checkmark.circle.fill")
@@ -659,7 +816,7 @@ private struct EpisodeCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .opacity(isUpcoming ? 0.55 : 1)
             HStack(spacing: 0) {
-                Text("E\(episode.number)  ·  ").foregroundStyle(.secondary)
+                Text(showsSeason ? "S\(episode.season) · E\(episode.number)  ·  " : "E\(episode.number)  ·  ").foregroundStyle(.secondary)
                 Text(episode.title).fontWeight(.semibold).spoilerBlur(hidesSpoilers)
             }
             .font(.subheadline)

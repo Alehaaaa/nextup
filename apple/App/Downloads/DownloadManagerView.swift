@@ -24,24 +24,29 @@ struct DownloadManagerView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(downloads.library) { record in
-                    if record.season != nil {
-                        NavigationLink {
-                            DownloadedShowView(item: record.item)
-                        } label: {
-                            DownloadedRow(item: record.item, subtitle: episodesSubtitle(record.item))
-                        }
-                        .contextMenu {
+                    // The same detail page as Home: Play there uses the file on the device.
+                    NavigationLink(value: record.item) {
+                        DownloadedRow(item: record.item, subtitle: record.season != nil
+                                      ? episodesSubtitle(record.item) : Format.bytes(record.totalBytes) ?? "Downloaded")
+                    }
+                    .contextMenu {
+                        if record.season != nil {
+                            AutoDownloadPicker(item: record.item)
                             Button(role: .destructive) { downloads.deleteAll(of: record.item) } label: {
                                 Label("Delete All Episodes", systemImage: "trash")
                             }
+                        } else {
+                            menu(for: record)
                         }
-                    } else {
-                        Button { playLocal(record) } label: {
-                            DownloadedRow(item: record.item, subtitle: Format.bytes(record.totalBytes) ?? "Downloaded")
+                    }
+                    .swipeActions {
+                        if record.season != nil {
+                            Button(role: .destructive) { downloads.deleteAll(of: record.item) } label: {
+                                Label("Delete All", systemImage: "trash")
+                            }
+                        } else {
+                            deleteButton(record)
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu { menu(for: record) }
-                        .swipeActions { deleteButton(record) }
                     }
                 }
             } header: {
@@ -145,42 +150,6 @@ private struct DownloadedRow: View {
             Spacer()
         }
         .contentShape(Rectangle())
-    }
-}
-
-/// The downloaded episodes of one show.
-struct DownloadedShowView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.play) private var play
-    let item: MediaItem
-
-    var body: some View {
-        let episodes = model.downloads.downloadedEpisodes(of: item)
-            .filter { $0.state == .finished }
-            .sorted { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }
-        List {
-            ForEach(episodes) { record in
-                Button {
-                    if let url = model.downloads.localURL(for: record.id) {
-                        play?.callAsFunction(PlaybackRequest(url: url, item: item, season: record.season, episode: record.episode,
-                                                             episodeTitle: record.episodeTitle, sourceLabel: "Downloaded"))
-                    }
-                } label: {
-                    LabeledContent {
-                        Text(Format.bytes(record.totalBytes) ?? "")
-                    } label: {
-                        DownloadEpisodeTitle(record: record)
-                    }
-                }
-                .contextMenu {
-                    Button(role: .destructive) { model.downloads.delete(record.id) } label: { Label("Delete", systemImage: "trash") }
-                }
-                .swipeActions {
-                    Button(role: .destructive) { model.downloads.delete(record.id) } label: { Label("Delete", systemImage: "trash") }
-                }
-            }
-        }
-        .navigationTitle(item.title)
     }
 }
 
