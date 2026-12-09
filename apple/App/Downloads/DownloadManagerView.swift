@@ -100,7 +100,7 @@ private struct ActiveDownloadRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(record.item.title).font(.headline).lineLimit(1)
-                if record.season != nil { Text(record.displayTitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                if record.season != nil { DownloadEpisodeTitle(record: record).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                 ProgressView(value: record.fraction)
                 Text(status).font(.caption).foregroundStyle(.secondary)
             }
@@ -166,7 +166,11 @@ struct DownloadedShowView: View {
                                                              episodeTitle: record.episodeTitle, sourceLabel: "Downloaded"))
                     }
                 } label: {
-                    LabeledContent(record.displayTitle, value: Format.bytes(record.totalBytes) ?? "")
+                    LabeledContent {
+                        Text(Format.bytes(record.totalBytes) ?? "")
+                    } label: {
+                        DownloadEpisodeTitle(record: record)
+                    }
                 }
                 .contextMenu {
                     Button(role: .destructive) { model.downloads.delete(record.id) } label: { Label("Delete", systemImage: "trash") }
@@ -177,5 +181,22 @@ struct DownloadedShowView: View {
             }
         }
         .navigationTitle(item.title)
+    }
+}
+
+/// "S01E02 · Title", with the title blurred while Hide Spoilers covers the episode.
+struct DownloadEpisodeTitle: View {
+    @Environment(AppModel.self) private var model
+    let record: DownloadRecord
+
+    var body: some View {
+        if let season = record.season, let episode = record.episode, let title = record.episodeTitle, !title.isEmpty {
+            HStack(spacing: 0) {
+                Text(String(format: "S%02dE%02d · ", season, episode))
+                Text(title).spoilerBlur(model.hidesSpoilers(record.item, season: season, episode: episode))
+            }
+        } else {
+            Text(record.displayTitle)
+        }
     }
 }

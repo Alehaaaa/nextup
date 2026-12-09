@@ -651,6 +651,12 @@ private struct PlaybackSettingsView: View {
                 Text("Subtitles turn on in this language when available; the captions button in the player changes them. X-Ray shows who is on screen when the controls are up.")
             }
 
+            Section {
+                Toggle("Hide Spoilers", isOn: $model.preferences.hideSpoilers)
+            } footer: {
+                Text("Blurs the stills, titles and descriptions of episodes you haven't watched yet, on title pages and in Downloads.")
+            }
+
         }
         .formStyle(.grouped)
         .navigationTitle("Playback")

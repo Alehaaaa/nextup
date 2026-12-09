@@ -431,6 +431,7 @@ struct TitleDetailView: View {
                         ForEach(episodes) { episode in
                             Button { openSources(for: episode) } label: {
                                 EpisodeCard(episode: episode, progress: progress(for: episode), watched: isWatched(episode),
+                                            hidesSpoilers: model.hidesSpoilers(item, season: episode.season, episode: episode.number),
                                             width: isCompact ? 260 : 340)
                             }
                             .buttonStyle(.plain)
@@ -489,9 +490,7 @@ struct TitleDetailView: View {
 
     /// Finished, or before the episode Continue Watching is on.
     private func isWatched(_ episode: Episode) -> Bool {
-        guard let entry = resumeEntry, let s = entry.season, let e = entry.episode else { return false }
-        if episode.season != s { return episode.season < s }
-        return episode.number < e || (episode.number == e && entry.isFinished)
+        model.isEpisodeWatched(item, season: episode.season, episode: episode.number)
     }
 
     private func progress(for episode: Episode) -> Double? {
@@ -631,6 +630,8 @@ private struct EpisodeCard: View {
     let episode: Episode
     var progress: Double?
     var watched: Bool
+    /// Hide Spoilers: blur the still, title and synopsis of an episode not watched yet.
+    var hidesSpoilers = false
     var width: CGFloat
 
     private var isUpcoming: Bool { episode.airDate.map { $0 > Date() } ?? false }
@@ -639,6 +640,7 @@ private struct EpisodeCard: View {
         VStack(alignment: .leading, spacing: 6) {
             ArtworkImage(url: episode.stillURL)
                 .frame(width: width, height: width * 9 / 16)
+                .spoilerBlur(hidesSpoilers, radius: 24, opaque: true)
                 .overlay(alignment: .bottom) {
                     if let progress, progress > 0, !watched {
                         ProgressView(value: progress)
@@ -656,15 +658,19 @@ private struct EpisodeCard: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .opacity(isUpcoming ? 0.55 : 1)
-            (Text("E\(episode.number)  ·  ").foregroundStyle(.secondary) + Text(episode.title).fontWeight(.semibold))
-                .font(.subheadline)
-                .lineLimit(1)
+            HStack(spacing: 0) {
+                Text("E\(episode.number)  ·  ").foregroundStyle(.secondary)
+                Text(episode.title).fontWeight(.semibold).spoilerBlur(hidesSpoilers)
+            }
+            .font(.subheadline)
+            .lineLimit(1)
             Text(meta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if !episode.overview.isEmpty {
                 Text(episode.overview)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2, reservesSpace: true)
+                    .spoilerBlur(hidesSpoilers)
             }
         }
         .frame(width: width, alignment: .leading)

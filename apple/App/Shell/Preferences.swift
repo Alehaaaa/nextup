@@ -47,6 +47,8 @@ struct Preferences: Codable, Equatable {
     /// Landscape artwork on catalog rows (the Flutter app's default), else posters.
     var landscapeCards = true
     var hideCardTitles = false
+    /// Blur the stills, titles and synopses of episodes not watched yet (details and downloads).
+    var hideSpoilers = false
 
     // Watch
     var iptvPlaylists: [IPTVPlaylist] = []
@@ -99,6 +101,7 @@ struct Preferences: Codable, Equatable {
         mergeWatchlists = (try? c.decodeIfPresent(Bool.self, forKey: .mergeWatchlists)) ?? d.mergeWatchlists
         landscapeCards = try c.decodeIfPresent(Bool.self, forKey: .landscapeCards) ?? d.landscapeCards
         hideCardTitles = try c.decodeIfPresent(Bool.self, forKey: .hideCardTitles) ?? d.hideCardTitles
+        hideSpoilers = (try? c.decodeIfPresent(Bool.self, forKey: .hideSpoilers)) ?? d.hideSpoilers
         iptvPlaylists = try c.decodeIfPresent([IPTVPlaylist].self, forKey: .iptvPlaylists) ?? d.iptvPlaylists
         keywordChannels = try c.decodeIfPresent([KeywordChannel].self, forKey: .keywordChannels) ?? d.keywordChannels
         channelSlotMinutes = try c.decodeIfPresent(Int.self, forKey: .channelSlotMinutes) ?? d.channelSlotMinutes
