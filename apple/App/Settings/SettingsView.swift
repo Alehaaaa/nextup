@@ -650,6 +650,9 @@ private struct AboutSection: View {
     var body: some View {
         Section {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
+            #if os(iOS)
+            UpdateRows()
+            #endif
             Link("Source Code", destination: URL(string: "https://github.com/Alehaaaa/nextup")!)
             if let log = Log.currentFile {
                 ShareLink("Share Log", item: log)
@@ -661,6 +664,49 @@ private struct AboutSection: View {
         }
     }
 }
+
+#if os(iOS)
+/// Check for Updates, and an Update button when the source has a newer build.
+private struct UpdateRows: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let updates = model.updates
+        if let release = updates.available {
+            Button {
+                openURL.firstAccepted(updates.installURLs(for: release))
+            } label: {
+                LabeledContent("Update to \(release.version)") {
+                    Image(systemName: "arrow.down.circle.fill")
+                }
+            }
+            if !release.notes.isEmpty {
+                Text(release.notes).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        Button {
+            Task { await updates.check() }
+        } label: {
+            LabeledContent("Check for Updates") {
+                if updates.checking {
+                    ProgressView()
+                } else {
+                    Text(status(updates)).font(.footnote)
+                }
+            }
+        }
+        .disabled(updates.checking)
+    }
+
+    private func status(_ updates: UpdateChecker) -> String {
+        if let error = updates.lastError { return error }
+        if updates.available != nil { return "Update available" }
+        guard let checked = updates.lastChecked else { return "" }
+        return "Up to date · " + checked.formatted(.relative(presentation: .named))
+    }
+}
+#endif
 
 // MARK: Playback
 

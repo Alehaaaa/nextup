@@ -32,6 +32,8 @@ final class AppModel {
     var watchlist: [MediaItem] { didSet { defaults.save(watchlist, key: Keys.watchlist); settingsChanged() } }
     /// iPhone/iPad open Settings as a sheet from the gear button; the Mac uses its Settings window.
     var showingSettings = false
+    /// Newer builds in the SideStore source; checked on launch and from Settings → About.
+    let updates = UpdateChecker()
 
     /// Bumped when Continue Watching changes so rails reload.
     private(set) var progressRevision = 0

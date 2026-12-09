@@ -88,6 +88,17 @@ struct RootView: View {
         } message: { failure in
             Text(failure.message)
         }
+        .alert("Update Available",
+               isPresented: Binding(get: { model.updates.prompt != nil }, set: { if !$0 { model.updates.prompt = nil } }),
+               presenting: model.updates.prompt) { release in
+            Button("Update") {
+                model.updates.prompt = nil
+                openURL.firstAccepted(model.updates.installURLs(for: release))
+            }
+            Button("Later", role: .cancel) { model.updates.skip(release) }
+        } message: { release in
+            Text(UpdateChecker.summary(of: release, current: model.updates.currentVersion))
+        }
         #endif
     }
 
@@ -172,5 +183,16 @@ extension EnvironmentValues {
     var play: PlayAction? {
         get { self[PlayActionKey.self] }
         set { self[PlayActionKey.self] = newValue }
+    }
+}
+
+extension OpenURLAction {
+    /// Tries each link in turn until one opens: SideStore, then AltStore, then the IPA in the browser.
+    func firstAccepted(_ urls: [URL]) {
+        guard let first = urls.first else { return }
+        let rest = Array(urls.dropFirst())
+        self(first) { accepted in
+            if !accepted { firstAccepted(rest) }
+        }
     }
 }

@@ -67,8 +67,12 @@ struct NextupApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .inactive { Task { await sync.syncNow() } }
+                    #if os(iOS)
+                    if phase == .active { Task { await model.updates.checkAutomatically() } }
+                    #endif
                 }
                 #if os(iOS)
+                .task { await model.updates.checkAutomatically() }
                 .onReceive(NotificationCenter.default.publisher(for: .nextupBackgroundSessionEvents)) { _ in
                     model.downloads.backgroundCompletion = AppDelegate.pendingBackgroundCompletion
                     AppDelegate.pendingBackgroundCompletion = nil
