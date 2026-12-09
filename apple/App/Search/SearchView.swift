@@ -170,7 +170,7 @@ struct SearchView: View {
         LazyVStack(alignment: .leading, spacing: 28) {
             if !picks.isEmpty {
                 // Ranked like Home's Top 10 row, so it reads as one of the app's rows.
-                PosterRail(title: "What Should I Watch", items: picks.enumerated().map { RankedPick(rank: $0.offset + 1, item: $0.element) }) { pick in
+                PosterRail(title: "What Should I Watch", items: RankedItem.ranked(picks)) { pick in
                     NavigationLink(value: pick.item) { Top10Card(item: pick.item, rank: pick.rank) }
                         .buttonStyle(.plain)
                         .contextMenu { TitleContextMenu(item: pick.item) }
@@ -365,10 +365,4 @@ private struct TorrentRow: View {
         .padding(.vertical, 2)
         .contentShape(Rectangle())
     }
-}
-
-private struct RankedPick: Identifiable {
-    let rank: Int
-    let item: MediaItem
-    var id: String { item.id }
 }

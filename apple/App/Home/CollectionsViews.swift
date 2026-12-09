@@ -110,9 +110,9 @@ private struct CollectionSourceRow: View {
                 PosterRail(title: model.label(for: source), items: items, seeAll: .collectionSource(source), tag: nil, onReachEnd: nil) { item in
                     NavigationLink(value: item) {
                         if landscape {
-                            WideCard(item: item, caption: HomeRowView.facts(item))
+                            WideCard(item: item, caption: Format.yearAndRating(item))
                         } else {
-                            PosterCard(item: item, caption: HomeRowView.facts(item))
+                            PosterCard(item: item, caption: Format.yearAndRating(item))
                         }
                     }
                     .buttonStyle(.plain)

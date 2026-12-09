@@ -31,10 +31,6 @@ struct WatchlistView: View {
         }
     }
 
-    private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: Theme.railPosterWidth, maximum: Theme.railPosterWidth + 40), spacing: 16)]
-    }
-
     /// Services offered in the filter: this device's list, then each connected tracker.
     private var services: [Service] {
         guard includesTrackers else { return [] }
@@ -98,10 +94,10 @@ struct WatchlistView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 40)
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
+            LazyVGrid(columns: Theme.posterGrid, alignment: .leading, spacing: 22) {
                 ForEach(shown) { item in
                     NavigationLink(value: item) {
-                        PosterCard(item: item, caption: caption(for: item), showsTitle: !model.preferences.hideCardTitles)
+                        PosterCard(item: item, caption: Format.yearAndRating(item), showsTitle: !model.preferences.hideCardTitles)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -132,11 +128,6 @@ struct WatchlistView: View {
         case .all, .device: return "Add titles to your watchlist from their page or by holding a poster."
         default: return "Nothing on your \(service.title) watchlist."
         }
-    }
-
-    private func caption(for item: MediaItem) -> String {
-        [item.year.map(String.init), item.rating.map { String(format: "★ %.1f", $0) }]
-            .compactMap { $0 }.joined(separator: " · ")
     }
 
     private func move(_ item: MediaItem, toTop: Bool) {
