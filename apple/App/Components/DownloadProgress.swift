@@ -113,6 +113,6 @@ extension Array where Element == DownloadRecord {
     var combinedFraction: Double {
         let total = reduce(Int64(0)) { $0 + $1.totalBytes }
         guard total > 0 else { return 0 }
-        return Double(reduce(Int64(0)) { $0 + min($1.receivedBytes, $1.totalBytes) }) / Double(total)
+        return Double(reduce(Int64(0)) { $0 + Swift.min($1.receivedBytes, $1.totalBytes) }) / Double(total)
     }
 }
