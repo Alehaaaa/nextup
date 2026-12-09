@@ -53,6 +53,8 @@ struct Preferences: Codable, Equatable {
     var keywordChannels: [KeywordChannel] = []
     /// How long each Stremio TV channel stays on one title.
     var channelSlotMinutes = 90
+    /// Shortcuts pinned to the top right of Home, next to Settings, in this order.
+    var quickAccess: [QuickAccess] = [.clips]
 
     // Ratings
     /// Rating sources in the user's order; sources missing here follow in the default order.
@@ -101,6 +103,12 @@ struct Preferences: Codable, Equatable {
         keywordChannels = try c.decodeIfPresent([KeywordChannel].self, forKey: .keywordChannels) ?? d.keywordChannels
         channelSlotMinutes = try c.decodeIfPresent(Int.self, forKey: .channelSlotMinutes) ?? d.channelSlotMinutes
         collections = try c.decodeIfPresent([HomeCollection].self, forKey: .collections) ?? d.collections
+        // Unknown shortcuts (from a newer build) are dropped rather than failing the whole decode.
+        if let raw = try c.decodeIfPresent([String].self, forKey: .quickAccess) {
+            quickAccess = raw.compactMap(QuickAccess.init(rawValue:))
+        } else {
+            quickAccess = d.quickAccess
+        }
     }
 
     /// Applies the source options: drops what should be hidden, then orders the rest.
@@ -214,6 +222,46 @@ enum DynamicRangeFilter: String, Codable, CaseIterable, Identifiable {
 }
 
 /// What Play does on a title page.
+/// A screen that can be pinned to Home's toolbar for one-tap access.
+enum QuickAccess: String, Codable, CaseIterable, Identifiable {
+    case clips, liveTV, youTube, stremioTV, nextupTV, watch
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .clips: return "Clips"
+        case .liveTV: return "Live TV"
+        case .youTube: return "YouTube"
+        case .stremioTV: return "Stremio TV"
+        case .nextupTV: return "Nextup TV"
+        case .watch: return "Watch"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .clips: return "Short scenes, featurettes and trailers"
+        case .liveTV: return "Your M3U and Xtream playlists"
+        case .youTube: return "Search and watch videos"
+        case .stremioTV: return "Your addon catalogs as channels"
+        case .nextupTV: return "Channels made from keywords"
+        case .watch: return "Everything above in one list"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .clips: return "play.rectangle.on.rectangle"
+        case .liveTV: return "tv"
+        case .youTube: return "play.rectangle"
+        case .stremioTV: return "dot.radiowaves.left.and.right"
+        case .nextupTV: return "sparkles.tv"
+        case .watch: return "play.tv"
+        }
+    }
+}
+
 enum PlayMode: String, Codable, CaseIterable, Identifiable {
     case ask, automatic
     var id: String { rawValue }

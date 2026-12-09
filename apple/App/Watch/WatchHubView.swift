@@ -45,6 +45,76 @@ struct WatchHubView: View {
     }
 }
 
+extension QuickAccess {
+    /// The screen this shortcut opens.
+    @MainActor @ViewBuilder
+    var destination: some View {
+        switch self {
+        case .clips: ReelsView()
+        case .liveTV: IPTVView()
+        case .youTube: YouTubeView()
+        case .stremioTV: StremioTVView()
+        case .nextupTV: KeywordTVView()
+        case .watch: WatchHubView()
+        }
+    }
+}
+
+/// Settings → Home → Quick Access: which screens sit at the top right of Home, and in what order.
+struct QuickAccessSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(model.preferences.quickAccess) { shortcut in
+                    row(shortcut)
+                }
+                .onMove { model.preferences.quickAccess.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { model.preferences.quickAccess.remove(atOffsets: $0) }
+            } header: {
+                Text("Pinned")
+            } footer: {
+                Text(model.preferences.quickAccess.isEmpty
+                     ? "Nothing is pinned. Add a shortcut below."
+                     : "These sit next to Settings at the top right of Home. Drag to reorder, swipe to unpin.")
+            }
+            let available = QuickAccess.allCases.filter { !model.preferences.quickAccess.contains($0) }
+            if !available.isEmpty {
+                Section("Add") {
+                    ForEach(available) { shortcut in
+                        Button { model.preferences.quickAccess.append(shortcut) } label: {
+                            HStack {
+                                row(shortcut)
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundStyle(.green)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        #if os(iOS)
+        .environment(\.editMode, .constant(.active))
+        #endif
+        .navigationTitle("Quick Access")
+        .inlineTitle()
+    }
+
+    private func row(_ shortcut: QuickAccess) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shortcut.title)
+                Text(shortcut.subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: shortcut.symbol)
+        }
+    }
+}
+
 /// Shared "tuning in" state for channel screens: a spinner while a title resolves, an alert when it can't.
 @MainActor
 @Observable

@@ -50,7 +50,23 @@ final class ReelsFeed {
         }
         titles = titles.filter { $0.tmdbID != nil && seenTitles.insert($0.id).inserted }.shuffled()
 
-        var found: [Reel] = []
+        // Reels join the feed as soon as their clip is known, so the first one plays without
+        // waiting for the whole batch (as in the Flutter app). Movies and shows still alternate.
+        var waiting: [MediaKind: [Reel]] = [:]
+        var lastKind = reels.last?.item.kind
+        func nextKind(all: Bool) -> MediaKind? {
+            let ready = waiting.filter { !$0.value.isEmpty }.map(\.key)
+            if let other = ready.first(where: { $0 != lastKind }) { return other }
+            // A second reel of the same kind waits for one of the other kind, unless the batch is
+            // done or the feed has nothing to show yet.
+            return all || reels.isEmpty ? ready.first : nil
+        }
+        func flush(all: Bool) {
+            while let kind = nextKind(all: all) {
+                reels.append(waiting[kind]!.removeFirst())
+                lastKind = kind
+            }
+        }
         await withTaskGroup(of: Reel?.self) { group in
             for title in titles.prefix(16) {
                 group.addTask {
@@ -61,16 +77,14 @@ final class ReelsFeed {
                     return Reel(item: item, clipKey: clip.key, clipName: clip.name)
                 }
             }
-            for await reel in group { if let reel { found.append(reel) } }
+            for await reel in group {
+                guard let reel else { continue }
+                waiting[reel.item.kind, default: []].append(reel)
+                flush(all: false)
+                if !reels.isEmpty, message != nil { message = nil }
+            }
         }
-        // Alternate movies and shows so the feed doesn't clump.
-        let movies = found.filter { $0.item.kind == .movie }, shows = found.filter { $0.item.kind == .series }
-        var mixed: [Reel] = []
-        for i in 0..<max(movies.count, shows.count) {
-            if i < movies.count { mixed.append(movies[i]) }
-            if i < shows.count { mixed.append(shows[i]) }
-        }
-        reels.append(contentsOf: mixed)
+        flush(all: true)
         message = reels.isEmpty ? "No clips found right now. Pull to try again." : nil
     }
 
@@ -86,20 +100,33 @@ final class ReelsFeed {
             .first
     }
 
-    /// Resolves this reel and the next couple, so swiping never waits.
+    /// Resolves this reel first and the next three alongside, so swiping never waits. The one on
+    /// screen jumps ahead of lookups started for later reels.
     func prepare(around reel: Reel) async {
         guard let index = reels.firstIndex(of: reel) else { return }
-        for candidate in reels[index..<min(reels.count, index + 3)] {
-            await resolve(candidate)
+        YouTubePlayback.promote(reel.clipKey)
+        await withTaskGroup(of: Void.self) { group in
+            for (offset, candidate) in reels[index..<min(reels.count, index + 4)].enumerated() {
+                group.addTask { await self.resolve(candidate, foreground: offset == 0) }
+            }
         }
     }
 
-    private func resolve(_ reel: Reel) async {
+    /// Looks the clip up again after it failed (the "Try Again" button).
+    func retry(_ reel: Reel) async {
+        failed.remove(reel.clipKey)
+        assets[reel.clipKey] = nil
+        YouTubePlayback.invalidate(reel.clipKey)
+        reels = reels
+        await resolve(reel, foreground: true)
+    }
+
+    private func resolve(_ reel: Reel, foreground: Bool) async {
         guard assets[reel.clipKey] == nil, !failed.contains(reel.clipKey), resolving.insert(reel.clipKey).inserted else { return }
         defer { resolving.remove(reel.clipKey) }
-        // YouTube's single muxed file through YouTubeKit (what the original app plays on iOS: one
-        // file pages smoothly and starts at once), else IMDb's trailer file.
-        if let muxed = await YouTubePlayback.source(videoID: reel.clipKey)?.muxed {
+        // One file with sound (HLS or muxed MP4), what the original app plays on iOS: it pages
+        // smoothly and starts at once. Else IMDb's trailer file.
+        if let muxed = await YouTubePlayback.source(videoID: reel.clipKey, purpose: .clip, foreground: foreground)?.muxed {
             assets[reel.clipKey] = AVURLAsset(url: muxed)
         } else if let imdb = reel.item.imdbID, let stream = await IMDbTrailer.resolve(imdbID: imdb) {
             assets[reel.clipKey] = AVURLAsset(url: stream.url)
@@ -121,7 +148,8 @@ struct ReelsView: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(feed.reels) { reel in
-                    ReelPage(reel: reel, asset: feed.asset(for: reel), failed: feed.hasFailed(reel), isCurrent: current == reel.id)
+                    ReelPage(reel: reel, asset: feed.asset(for: reel), failed: feed.hasFailed(reel), isCurrent: current == reel.id,
+                             retry: { Task { await feed.retry(reel) } })
                         .containerRelativeFrame([.horizontal, .vertical])
                         .id(reel.id)
                         .onAppear {
@@ -164,6 +192,7 @@ private struct ReelPage: View {
     let asset: AVAsset?
     let failed: Bool
     let isCurrent: Bool
+    let retry: () -> Void
     @State private var player: AVPlayer?
     @State private var paused = false
     @State private var boosted = false
@@ -195,9 +224,18 @@ private struct ReelPage: View {
                     .allowsHitTesting(false)
             }
             if failed {
-                Label("This clip isn't available.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(.secondary)
+                VStack(spacing: 12) {
+                    Label("This clip isn't available.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Try Again", action: retry)
+                        .buttonStyle(.glass)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if asset == nil && isCurrent {
+                ProgressView()
+                    .controlSize(.large)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
             }
             if boosted {
                 Label("2×", systemImage: "forward.fill")

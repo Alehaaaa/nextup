@@ -39,9 +39,12 @@ struct HomeView: View {
         .navigationTitle("Home")
         .rootTitle(hidden: true)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                NavigationLink { WatchHubView() } label: {
-                    Label("Watch", systemImage: "play.tv")
+            // The shortcuts pinned in Settings → Home → Quick Access (Clips unless changed), then Settings.
+            ToolbarItemGroup(placement: .primaryAction) {
+                ForEach(model.preferences.quickAccess) { shortcut in
+                    NavigationLink { shortcut.destination } label: {
+                        Label(shortcut.title, systemImage: shortcut.symbol)
+                    }
                 }
             }
             SettingsToolbarItem()
