@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/52b04e1d6c5b0bf9badfa61956f3caefaf139a1e/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/474ac7cbae152e439421154c4d55e882ce2a9dde/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/52b04e1d6c5b0bf9badfa61956f3caefaf139a1e/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/474ac7cbae152e439421154c4d55e882ce2a9dde/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.115",
+          "buildVersion": "202612091330",
+          "date": "2026-12-09T13:34:45Z",
+          "localizedDescription": "What's new:\n• Watchlist: one bookmark across Nextup, Trakt, Simkl and MDBList (474ac7cb)\n• Show page: the Downloaded row's Auto-Download button lists the counts directly (e9a86daa)\n• Filters: Type and Sort get their own toolbar buttons; Watchlist edits in the grid (f11ffee2)\n• Known For: titles people tie the person to, checked on real TMDB data (9d2dee6e)\n\nBuild 202612091330 from swift@474ac7c\nhttps://github.com/Alehaaaa/nextup/compare/52b04e1...474ac7c",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-115-474ac7c/nextup-native-ios-115-474ac7c.ipa",
+          "size": 17236877,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.111",
           "buildVersion": "202612091300",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Player: after a rotation, have mpv reconfigure its output at the new size (MPVKit's MoltenVK output only reads the layer size on reconfigure, so it kept drawing the old shape into a corner); drop and restore the video track around the background, as MPVKit's sample does, against the black picture on return (aefb8992)\n\nBuild 202612030916 from swift@aefb899\nhttps://github.com/Alehaaaa/nextup/compare/8d752e8...aefb899",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-76-aefb899/nextup-native-ios-76-aefb899.ipa",
           "size": 16829162,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.74",
-          "buildVersion": "202612030809",
-          "date": "2026-12-03T08:13:40Z",
-          "localizedDescription": "What's new:\n• Player back to basics: mpv's layer covers the view and mpv fits the picture (zoom via panscan), paused frames redrawn after a resize; play/pause centred on the screen; X-Ray card kept clear of the controls (portrait: between the top bar and play/pause; landscape: narrower, bottom right); shorter title block on a phone on its side (8d752e8e)\n• Release source: list versions highest first, so a run that finishes late can't push an older build to the top (4710a288)\n\nBuild 202612030809 from swift@8d752e8\nhttps://github.com/Alehaaaa/nextup/compare/664831b...8d752e8",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-74-8d752e8/nextup-native-ios-74-8d752e8.ipa",
-          "size": 16573926,
           "minOSVersion": "26.0"
         }
       ],
