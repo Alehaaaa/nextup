@@ -21,16 +21,21 @@ final class ReelsFeed {
     private(set) var isLoading = false
     private(set) var message: String?
 
-    @ObservationIgnored private var assets: [String: AVAsset] = [:]
+    // Observed per page: only the page whose clip or ratings arrive redraws, never the whole feed,
+    // so an answer landing mid-swipe can't interrupt the scroll.
+    private var assets: [String: AVAsset] = [:]
+    private var failed: Set<String> = []
+    private var ratingsByTitle: [String: [Rating]] = [:]
     @ObservationIgnored private var resolving: Set<String> = []
     @ObservationIgnored private var seenTitles: Set<String> = []
     @ObservationIgnored private var page = 1
-    @ObservationIgnored private var failed: Set<String> = []
+    @ObservationIgnored private var ratingsLoading: Set<String> = []
 
     private static let lists: [TMDBClient.ListKind] = [.trendingMovies, .trendingSeries, .popularMovies, .popularSeries]
 
     func asset(for reel: Reel) -> AVAsset? { assets[reel.clipKey] }
     func hasFailed(_ reel: Reel) -> Bool { failed.contains(reel.clipKey) }
+    func ratings(for reel: Reel) -> [Rating]? { ratingsByTitle[reel.item.id] }
 
     func loadMore(tmdb: TMDBClient) async {
         guard !isLoading else { return }
@@ -122,14 +127,24 @@ final class ReelsFeed {
 
     /// Resolves this reel first and the next three alongside, so swiping never waits. The one on
     /// screen jumps ahead of lookups started for later reels.
-    func prepare(around reel: Reel) async {
+    /// Ratings load with the clips, so they are already there when a page comes on screen.
+    func prepare(around reel: Reel, ratings: @escaping @Sendable @MainActor (MediaItem) async -> [Rating]) async {
         guard let index = reels.firstIndex(of: reel) else { return }
         YouTubePlayback.promote(reel.clipKey)
+        let upcoming = Array(reels[index..<min(reels.count, index + 4)])
         await withTaskGroup(of: Void.self) { group in
-            for (offset, candidate) in reels[index..<min(reels.count, index + 4)].enumerated() {
+            for (offset, candidate) in upcoming.enumerated() {
                 group.addTask { await self.resolve(candidate, foreground: offset == 0) }
+                group.addTask { await self.loadRatings(candidate, ratings) }
             }
         }
+    }
+
+    private func loadRatings(_ reel: Reel, _ load: @Sendable @MainActor (MediaItem) async -> [Rating]) async {
+        let id = reel.item.id
+        guard ratingsByTitle[id] == nil, ratingsLoading.insert(id).inserted else { return }
+        defer { ratingsLoading.remove(id) }
+        ratingsByTitle[id] = await load(reel.item)
     }
 
     /// Looks the clip up again after it failed (the "Try Again" button).
@@ -137,7 +152,6 @@ final class ReelsFeed {
         failed.remove(reel.clipKey)
         assets[reel.clipKey] = nil
         YouTubePlayback.invalidate(reel.clipKey)
-        reels = reels
         await resolve(reel, foreground: true)
     }
 
@@ -153,8 +167,6 @@ final class ReelsFeed {
         } else {
             failed.insert(reel.clipKey)
         }
-        // Make views that are waiting re-render.
-        reels = reels
     }
 }
 
@@ -162,7 +174,11 @@ final class ReelsFeed {
 struct ReelsView: View {
     @Environment(AppModel.self) private var model
     @State private var feed = ReelsFeed()
+    /// The clip playing, set once scrolling stops.
     @State private var current: String?
+    /// The page the scroll view is on, which moves during a swipe.
+    @State private var visible: String?
+    @State private var scrolling = false
 
     var body: some View {
         // Pages are sized to the whole screen, safe areas included, and the scroll view adds no
@@ -175,8 +191,7 @@ struct ReelsView: View {
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
                     ForEach(feed.reels) { reel in
-                        ReelPage(reel: reel, asset: feed.asset(for: reel), failed: feed.hasFailed(reel), isCurrent: current == reel.id,
-                                 insets: insets, retry: { Task { await feed.retry(reel) } })
+                        ReelPage(feed: feed, reel: reel, isCurrent: current == reel.id, insets: insets)
                             .frame(width: page.width, height: page.height)
                             .id(reel.id)
                             .onAppear {
@@ -188,7 +203,16 @@ struct ReelsView: View {
             }
             .contentMargins(0, for: .scrollContent)
             .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $current)
+            .scrollPosition(id: $visible)
+            // The page on screen only changes once the swipe has settled: starting players and
+            // lookups mid-swipe used to stall the snap halfway between two clips.
+            .onScrollPhaseChange { _, phase in
+                scrolling = phase != .idle
+                if !scrolling, current != visible { current = visible }
+            }
+            .onChange(of: visible) { _, now in
+                if !scrolling, current != now { current = now }
+            }
             .scrollIndicators(.hidden)
             .ignoresSafeArea()
         }
@@ -206,25 +230,28 @@ struct ReelsView: View {
         .toolbar(removing: .title)
         .task { if feed.reels.isEmpty { await feed.loadMore(tmdb: model.tmdb) } }
         .task(id: current) {
-            if current == nil { current = feed.reels.first?.id }
-            if let reel = feed.reels.first(where: { $0.id == current }) { await feed.prepare(around: reel) }
+            if current == nil, let first = feed.reels.first { current = first.id; visible = first.id }
+            if let reel = feed.reels.first(where: { $0.id == current }) {
+                let model = model
+                await feed.prepare(around: reel) { await model.ratings(for: $0) }
+            }
         }
         .onChange(of: feed.reels.count) { _, _ in
-            if current == nil, let first = feed.reels.first { current = first.id }
+            if current == nil, let first = feed.reels.first { current = first.id; visible = first.id }
         }
     }
 }
 
 private struct ReelPage: View {
     @Environment(AppModel.self) private var model
+    let feed: ReelsFeed
     let reel: Reel
-    let asset: AVAsset?
-    let failed: Bool
     let isCurrent: Bool
     /// The screen's safe area, which the page itself extends under.
     let insets: EdgeInsets
-    let retry: () -> Void
-    @State private var ratings: [Rating] = []
+    private var asset: AVAsset? { feed.asset(for: reel) }
+    private var failed: Bool { feed.hasFailed(reel) }
+    private func retry() { Task { await feed.retry(reel) } }
     @State private var player: AVPlayer?
     @State private var paused = false
     @State private var boosted = false
@@ -259,7 +286,7 @@ private struct ReelPage: View {
                 VStack(spacing: 12) {
                     Label("This clip isn't available.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Button("Try Again", action: retry)
+                    Button("Try Again") { retry() }
                         .buttonStyle(.glass)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -293,8 +320,17 @@ private struct ReelPage: View {
                     } else {
                         Text(reel.item.title).font(.title2.bold())
                     }
-                    if !ratings.isEmpty {
-                        RatingsRow(ratings: ratings)
+                    // The row's space is kept while the scores load, so nothing jumps when they arrive.
+                    if model.hasRatingProvider || !(feed.ratings(for: reel) ?? []).isEmpty {
+                        Group {
+                            if let ratings = feed.ratings(for: reel), !ratings.isEmpty {
+                                RatingsRow(ratings: ratings).transition(.opacity)
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(height: 22, alignment: .leading)
+                        .animation(.easeOut(duration: 0.2), value: feed.ratings(for: reel)?.count)
                     }
                     Text([reel.item.year.map(String.init), reel.clipName].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -330,20 +366,23 @@ private struct ReelPage: View {
         .clipped()
         .contextMenu { TitleContextMenu(item: reel.item) }
         .onChange(of: isCurrent, initial: true) { _, now in now ? start() : stop() }
-        .task(id: isCurrent) {
-            if isCurrent, ratings.isEmpty { ratings = await model.ratings(for: reel.item) }
-        }
         .onChange(of: asset) { _, _ in if isCurrent { start() } }
         .onDisappear { stop() }
     }
+
+    @MainActor private static var audioReady = false
 
     private func start() {
         guard let asset else { return }
         if player == nil {
             #if os(iOS)
-            // Play with sound even when the ring switch is on silent.
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            try? AVAudioSession.sharedInstance().setActive(true)
+            // Play with sound even when the ring switch is on silent. Once: activating the session
+            // is slow and used to hitch the swipe.
+            if !Self.audioReady {
+                Self.audioReady = true
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
             #endif
             let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             player.isMuted = false
