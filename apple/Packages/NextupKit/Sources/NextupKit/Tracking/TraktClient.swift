@@ -168,6 +168,16 @@ public final class TraktClient: @unchecked Sendable {
         return try await http.json([CalendarEntry].self, "GET", url, headers: try await headers(), decoder: decoder)
     }
 
+    /// Adds a movie or show to the Trakt watchlist, or removes it.
+    public func setWatchlist(_ item: MediaItem, on: Bool) async throws {
+        var ids: [String: Any] = [:]
+        if let imdb = item.imdbID { ids["imdb"] = imdb }
+        if let tmdb = item.tmdbID { ids["tmdb"] = tmdb }
+        guard !ids.isEmpty else { return }
+        let body = try JSONSerialization.data(withJSONObject: [item.kind == .movie ? "movies" : "shows": [["ids": ids]]])
+        try await http.send("POST", try URL.build("\(base)/sync/watchlist\(on ? "" : "/remove")"), headers: try await headers(), body: .json(body))
+    }
+
     public enum ScrobbleAction: String, Sendable { case start, pause, stop }
 
     /// Reports playback. `progress` is 0…100. Trakt marks the item watched on `stop` above 80%.

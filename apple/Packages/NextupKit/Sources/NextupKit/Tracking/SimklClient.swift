@@ -90,6 +90,23 @@ public final class SimklClient: @unchecked Sendable {
         return MediaItem(kind: isMovie ? .movie : .series, tmdbID: tmdb, imdbID: imdb, title: title, year: content.year)
     }
 
+    // MARK: Watchlist
+
+    /// Puts a title on Plan to Watch, or takes it out of the library. Removing also clears
+    /// Simkl's watch history for it, so only call it for titles that are on Plan to Watch.
+    public func setPlanToWatch(_ item: MediaItem, on: Bool) async throws {
+        var ids: [String: Any] = [:]
+        if let imdb = item.imdbID { ids["imdb"] = imdb }
+        if let tmdb = item.tmdbID { ids["tmdb"] = String(tmdb) }
+        guard !ids.isEmpty else { return }
+        var entry: [String: Any] = ["title": item.title, "ids": ids]
+        if let year = item.year { entry["year"] = year }
+        if on { entry["to"] = Status.plantowatch.rawValue }
+        let body = try JSONSerialization.data(withJSONObject: [item.kind == .movie ? "movies" : "shows": [entry]])
+        let path = on ? "/sync/add-to-list" : "/sync/history/remove"
+        try await http.send("POST", try URL.build("\(base)\(path)", query: required), headers: try headers(), body: .json(body))
+    }
+
     // MARK: Scrobbling
 
     /// `action` is start, pause or stop; `progress` 0…100. Simkl marks the title watched on stop above 80%.

@@ -75,6 +75,16 @@ public final class MDBListClient: @unchecked Sendable {
         }
     }
 
+    /// Adds a movie or show to the MDBList watchlist, or removes it.
+    public func setWatchlist(_ item: MediaItem, on: Bool) async throws {
+        var ids: [String: Any] = [:]
+        if let imdb = item.imdbID { ids["imdb"] = imdb }
+        if let tmdb = item.tmdbID { ids["tmdb"] = tmdb }
+        guard !ids.isEmpty else { return }
+        let body = try JSONSerialization.data(withJSONObject: [item.kind == .movie ? "movies" : "shows": [["ids": ids]]])
+        try await http.send("POST", try url("/watchlist/items/\(on ? "add" : "remove")"), body: .json(body))
+    }
+
     /// `action` is start, pause or stop; `progress` 0…100.
     public func scrobble(_ action: TraktClient.ScrobbleAction, item: MediaItem, episode: (season: Int, number: Int)?, progress: Double) async throws {
         let body = try JSONSerialization.data(withJSONObject: Self.scrobblePayload(item: item, episode: episode, progress: progress))

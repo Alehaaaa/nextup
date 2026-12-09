@@ -13,7 +13,6 @@ struct WatchlistView: View {
     @AppStorage("nextup.watchlist.sort") private var sort: TitleSort = .standard
     @AppStorage("nextup.watchlist.kind") private var kindFilter: KindFilter = .all
     @State private var service: Service = .all
-    @State private var tracked: [Service: [MediaItem]] = [:]
     @State private var isLoading = false
     @State private var editing = false
     /// This device's watchlist while editing; saved on Done, so a drag doesn't sync every step.
@@ -50,9 +49,11 @@ struct WatchlistView: View {
         case .all:
             guard includesTrackers else { return model.watchlist }
             // This device's list first, in its own order, then each tracker's titles not already in it.
-            return AppModel.uniqued(model.watchlist + (tracked[.trakt] ?? []) + (tracked[.simkl] ?? []) + (tracked[.mdblist] ?? []))
+            return AppModel.uniqued(model.watchlist + model.connectedWatchlistServices.flatMap { model.remoteWatchlists[$0] ?? [] })
         case .device: return model.watchlist
-        default: return tracked[service] ?? []
+        case .trakt: return model.remoteWatchlists[.trakt] ?? []
+        case .simkl: return model.remoteWatchlists[.simkl] ?? []
+        case .mdblist: return model.remoteWatchlists[.mdblist] ?? []
         }
     }
 
@@ -92,7 +93,7 @@ struct WatchlistView: View {
                 }
             }
         }
-        .task(id: model.accountsRevision) { await loadTrackers() }
+        .task(id: model.accountsRevision) { await loadTrackers(force: false) }
         .onDisappear { if editing { commitOrder(); editing = false } }
         .onChange(of: services) { _, available in
             if !available.isEmpty, !available.contains(service) { service = .all }
@@ -118,7 +119,7 @@ struct WatchlistView: View {
             .padding(.vertical)
         }
         .overlay { if isLoading && shown.isEmpty { ProgressView().controlSize(.large) } }
-        .refreshable { await loadTrackers() }
+        .refreshable { await loadTrackers(force: true) }
     }
 
     private func card(_ item: MediaItem) -> some View {
@@ -188,7 +189,12 @@ struct WatchlistView: View {
 
     private func commitOrder() {
         dragging = nil
-        if order.map(\.id) != model.watchlist.map(\.id) { model.watchlist = order }
+        guard order.map(\.id) != model.watchlist.map(\.id) else { return }
+        let kept = Set(order.map(\.id))
+        let removed = model.watchlist.filter { !kept.contains($0.id) }
+        model.watchlist = order
+        // A title removed here leaves the trackers' watchlists too, like the bookmark.
+        for item in removed { model.syncRemoteWatchlists(item, adding: false) }
     }
 
     // MARK: Filters
@@ -204,12 +210,11 @@ struct WatchlistView: View {
 
     // MARK: Loading
 
-    /// Each tracker on its own, so the Service filter can show one; a tracker that fails is left out.
-    private func loadTrackers() async {
+    /// The trackers' lists live in the model, so the bookmark and this page agree.
+    private func loadTrackers(force: Bool) async {
         guard includesTrackers else { return }
         isLoading = true
-        let lists = await model.trackerWatchlistsByService()
-        tracked = [.trakt: lists.trakt, .simkl: lists.simkl, .mdblist: lists.mdblist]
+        await model.refreshRemoteWatchlists(maxAge: force ? 0 : 300)
         isLoading = false
     }
 }

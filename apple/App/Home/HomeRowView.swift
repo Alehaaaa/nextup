@@ -103,7 +103,9 @@ struct HomeRowView: View {
                 if !model.favorites.isEmpty { titles(model.favorites) }
             case .allWatchlists:
                 // This device's list is read live, so adding or removing shows at once.
-                let merged = AppModel.uniqued(model.watchlist + items)
+                // So are the trackers' lists once loaded, so the bookmark's changes show too.
+                let remote = model.connectedWatchlistServices.flatMap { model.remoteWatchlists[$0] ?? [] }
+                let merged = AppModel.uniqued(model.watchlist + (remote.isEmpty ? items : remote))
                 if !merged.isEmpty { titles(merged) }
             case .traktWatchlist, .addon, .tmdb, .tracker:
                 if !items.isEmpty { titles(items, pages: true) }

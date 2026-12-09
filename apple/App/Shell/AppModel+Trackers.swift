@@ -70,15 +70,24 @@ extension AppModel {
     /// A tracker that fails is left out rather than emptying the row.
     func trackerWatchlists() async -> [MediaItem] {
         let lists = await trackerWatchlistsByService()
-        return Self.uniqued(lists.trakt + lists.simkl + lists.mdblist)
+        return Self.uniqued(WatchlistService.allCases.flatMap { lists[$0] ?? [] })
     }
 
-    /// The same three lists kept apart, for the Watchlist page's Service filter.
-    func trackerWatchlistsByService() async -> (trakt: [MediaItem], simkl: [MediaItem], mdblist: [MediaItem]) {
-        async let trakt = (try? await traktWatchlistItems()) ?? []
-        async let simkl = (try? await simklLibrary(.plantowatch)) ?? []
-        async let mdb = (try? await mdblistWatchlist()) ?? []
-        return (await trakt, await simkl, await mdb)
+    /// The same lists kept apart, for the Watchlist page's Service filter and the bookmark.
+    /// Each one that loads is remembered in `remoteWatchlists`; one that fails keeps what it had.
+    func trackerWatchlistsByService() async -> [WatchlistService: [MediaItem]] {
+        async let trakt = try? await traktWatchlistItems()
+        async let simkl = try? await simklLibrary(.plantowatch)
+        async let mdb = try? await mdblistWatchlist()
+        let loaded: [WatchlistService: [MediaItem]?] = [.trakt: await trakt, .simkl: await simkl, .mdblist: await mdb]
+        let connected = Set(connectedWatchlistServices)
+        var lists = remoteWatchlists.filter { connected.contains($0.key) }
+        for (service, items) in loaded where connected.contains(service) {
+            if let items { lists[service] = items }
+        }
+        remoteWatchlists = lists
+        remoteWatchlistsLoaded = (Date(), accountsRevision)
+        return lists
     }
 
     /// First copy of each title, matched by IMDb id, else TMDB id.

@@ -30,6 +30,9 @@ final class AppModel {
     /// Saved on this device; shown as Home rows and in Discover.
     var favorites: [MediaItem] { didSet { defaults.save(favorites, key: Keys.favorites); settingsChanged() } }
     var watchlist: [MediaItem] { didSet { defaults.save(watchlist, key: Keys.watchlist); settingsChanged() } }
+    /// The connected trackers' watchlists as last loaded; a service missing here hasn't loaded (or failed).
+    var remoteWatchlists: [WatchlistService: [MediaItem]] = [:]
+    @ObservationIgnored var remoteWatchlistsLoaded: (at: Date, accounts: Int)?
     /// iPhone/iPad open Settings as a sheet from the gear button; the Mac uses its Settings window.
     var showingSettings = false
     /// Newer builds in the SideStore source; checked on launch and from Settings → About.
@@ -191,14 +194,9 @@ final class AppModel {
     // MARK: Favorites and watchlist
 
     func isFavorite(_ item: MediaItem) -> Bool { favorites.contains { $0.id == item.id } }
-    func isOnWatchlist(_ item: MediaItem) -> Bool { watchlist.contains { $0.id == item.id } }
 
     func toggleFavorite(_ item: MediaItem) {
         if isFavorite(item) { favorites.removeAll { $0.id == item.id } } else { favorites.insert(item, at: 0) }
-    }
-
-    func toggleWatchlist(_ item: MediaItem) {
-        if isOnWatchlist(item) { watchlist.removeAll { $0.id == item.id } } else { watchlist.insert(item, at: 0) }
     }
 
     /// Marks a movie finished: it leaves Continue Watching and Trakt hears about it.

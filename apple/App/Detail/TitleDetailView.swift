@@ -83,6 +83,8 @@ struct TitleDetailView: View {
             ToolbarItem(placement: .primaryAction) { moreMenu }
         }
         .task { await load() }
+        // The bookmark also shows titles on Trakt's, Simkl's or MDBList's watchlist.
+        .task(id: model.accountsRevision) { await model.refreshRemoteWatchlists() }
         .task(id: downloadedSeasonsKey) { await loadDownloadedEpisodeInfo() }
         .task(id: ratingsKey) { ratings = await model.ratings(for: item) }
         .overlay {
