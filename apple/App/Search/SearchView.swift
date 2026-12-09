@@ -167,21 +167,15 @@ struct SearchView: View {
         torrentNote = found.failed.isEmpty ? nil : "Didn't answer: " + ListFormatter.localizedString(byJoining: found.failed) + "."
     }
 
-    /// Before typing: a ranked "What should I watch" list, trending rows, popular people and every genre.
+    /// Before typing: a ranked "What should I watch" row, trending rows, popular people and every genre.
     private var discover: some View {
         LazyVStack(alignment: .leading, spacing: 28) {
             if !picks.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("What Should I Watch").font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
-                    VStack(spacing: 0) {
-                        ForEach(Array(picks.enumerated()), id: \.element.id) { index, item in
-                            NavigationLink(value: item) { PickRow(rank: index + 1, item: item) }
-                                .buttonStyle(.plain)
-                                .contextMenu { TitleContextMenu(item: item) }
-                            if index < picks.count - 1 { Divider().padding(.leading, 64) }
-                        }
-                    }
-                    .padding(.horizontal, Theme.gutter - 14)
+                // Ranked like Home's Top 10 row, so it reads as one of the app's rows.
+                PosterRail(title: "What Should I Watch", items: picks.enumerated().map { RankedPick(rank: $0.offset + 1, item: $0.element) }) { pick in
+                    NavigationLink(value: pick.item) { Top10Card(item: pick.item, rank: pick.rank) }
+                        .buttonStyle(.plain)
+                        .contextMenu { TitleContextMenu(item: pick.item) }
                 }
             }
             if !trendingMovies.isEmpty {
@@ -375,26 +369,8 @@ private struct TorrentRow: View {
     }
 }
 
-private struct PickRow: View {
+private struct RankedPick: Identifiable {
     let rank: Int
     let item: MediaItem
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Text("\(rank)").font(.title2.weight(.heavy)).monospacedDigit().frame(width: 30)
-            ArtworkImage(url: item.posterURL)
-                .frame(width: 40, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text([item.kind == .movie ? "Movie" : "Show", item.year.map(String.init), item.rating.map { String(format: "★ %.1f", $0) }]
-                    .compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .contentShape(Rectangle())
-    }
+    var id: String { item.id }
 }
