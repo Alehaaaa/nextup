@@ -11,6 +11,10 @@ struct SearchView: View {
     @State private var trendingMovies: [MediaItem] = []
     @State private var trendingSeries: [MediaItem] = []
     @State private var picks: [MediaItem] = []
+    @State private var popularPeople: [TMDBRef] = []
+    @State private var movieGenres: [TMDBRef] = []
+    @State private var seriesGenres: [TMDBRef] = []
+    @State private var genreKind: MediaKind = .movie
     @State private var scope: SearchScope = .titles
     @State private var torrents: [TorrentResult] = []
     @State private var torrentNote: String?
@@ -48,9 +52,9 @@ struct SearchView: View {
 
     private var titleResults: some View {
         ScrollView {
-            if query.isEmpty && !(trendingMovies.isEmpty && trendingSeries.isEmpty) {
+            if query.isEmpty && !(trendingMovies.isEmpty && trendingSeries.isEmpty && movieGenres.isEmpty) {
                 discover
-            } else if results.isEmpty && people.isEmpty {
+            } else if results.isEmpty && people.isEmpty && matchingGenres.isEmpty {
                 ContentUnavailableView {
                     Label(query.isEmpty ? "Search" : "No results", systemImage: "magnifyingglass")
                 } description: {
@@ -58,7 +62,8 @@ struct SearchView: View {
                 }
                 .padding(.top, 80)
             } else {
-                if !people.isEmpty { peopleRow }
+                if !matchingGenres.isEmpty { genreRow }
+                if !people.isEmpty { peopleRow(title: "People", people: people) }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                     ForEach(results) { item in
                         NavigationLink(value: item) {
@@ -76,10 +81,42 @@ struct SearchView: View {
         .overlay(alignment: .top) { if isSearching { ProgressView().padding() } }
     }
 
-    /// Actors, directors and writers matching the search, each opening their page.
-    private var peopleRow: some View {
+    /// Genres whose name matches what's typed, movies first, each name once.
+    private struct GenreMatch: Identifiable {
+        let genre: TMDBRef
+        let kind: MediaKind
+        var id: String { genre.name }
+    }
+
+    private var matchingGenres: [GenreMatch] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 2 else { return [] }
+        var seen = Set<String>()
+        return (movieGenres.map { ($0, MediaKind.movie) } + seriesGenres.map { ($0, MediaKind.series) })
+            .filter { $0.0.name.localizedCaseInsensitiveContains(text) && seen.insert($0.0.name).inserted }
+            .map { GenreMatch(genre: $0.0, kind: $0.1) }
+    }
+
+    private var genreRow: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("People").font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
+            Text("Genres").font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(matchingGenres) { match in
+                        GenreTile(genre: match.genre, kind: match.kind, height: 64).frame(width: 170)
+                    }
+                }
+                .padding(.horizontal, Theme.gutter)
+            }
+            .scrollClipDisabled()
+        }
+        .padding(.top, 12)
+    }
+
+    /// Actors, directors and writers, each opening their page.
+    private func peopleRow(title: String, people: [TMDBRef]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(people) { person in PersonCircle(person: person, size: 76) }
@@ -89,6 +126,27 @@ struct SearchView: View {
             .scrollClipDisabled()
         }
         .padding(.top, 12)
+    }
+
+    /// Every genre as a tile, for movies or shows.
+    private var genreGrid: some View {
+        let genres = genreKind == .movie ? movieGenres : seriesGenres
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Browse by Genre").font(.title3.weight(.bold))
+                Spacer()
+                Picker("Type", selection: $genreKind) {
+                    Text("Movies").tag(MediaKind.movie)
+                    Text("Shows").tag(MediaKind.series)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
+                ForEach(genres) { GenreTile(genre: $0, kind: genreKind) }
+            }
+        }
+        .padding(.horizontal, Theme.gutter)
     }
 
     /// Every enabled provider that can search by name, at once.
@@ -109,7 +167,7 @@ struct SearchView: View {
         torrentNote = found.failed.isEmpty ? nil : "Didn't answer: " + ListFormatter.localizedString(byJoining: found.failed) + "."
     }
 
-    /// Before typing: trending rows and a ranked "What should I watch" list.
+    /// Before typing: a ranked "What should I watch" list, trending rows, popular people and every genre.
     private var discover: some View {
         LazyVStack(alignment: .leading, spacing: 28) {
             if !picks.isEmpty {
@@ -138,6 +196,12 @@ struct SearchView: View {
                         .contextMenu { TitleContextMenu(item: item) }
                 }
             }
+            if !popularPeople.isEmpty {
+                peopleRow(title: "Popular People", people: popularPeople).padding(.top, -12)
+            }
+            if !movieGenres.isEmpty || !seriesGenres.isEmpty {
+                genreGrid
+            }
         }
         .padding(.vertical, 16)
     }
@@ -149,11 +213,17 @@ struct SearchView: View {
         async let series = tmdb.list(.trendingSeries)
         async let topMovies = tmdb.list(.topRatedMovies)
         async let topSeries = tmdb.list(.topRatedSeries)
+        async let peopleNow = tmdb.popularPeople()
+        async let genresMovie = tmdb.genres(kind: .movie)
+        async let genresSeries = tmdb.genres(kind: .series)
         trendingMovies = (try? await movies) ?? []
         trendingSeries = (try? await series) ?? []
         // Ranked mix of well-rated titles, alternating movies and shows.
         let a = (try? await topMovies) ?? [], b = (try? await topSeries) ?? []
         picks = Array(zip(a, b).flatMap { [$0, $1] }.prefix(8))
+        popularPeople = (try? await peopleNow) ?? []
+        movieGenres = (try? await genresMovie) ?? []
+        seriesGenres = (try? await genresSeries) ?? []
     }
 
     private func search(_ text: String) async {

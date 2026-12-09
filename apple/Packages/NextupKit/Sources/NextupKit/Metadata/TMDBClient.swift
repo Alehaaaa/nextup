@@ -79,6 +79,15 @@ public struct TMDBClient: Sendable {
         return (titles, people)
     }
 
+    /// The people most looked at on TMDB this week, with their department as the role.
+    public func popularPeople() async throws -> [TMDBRef] {
+        struct Person: Decodable { let id: Int; let name: String; let profile_path: String?; let known_for_department: String? }
+        let response: Page<Person> = try await get("/person/popular", [:], cacheFor: 6 * 3600)
+        return response.results.filter { $0.profile_path != nil }.map {
+            TMDBRef(id: $0.id, name: $0.name, imageURL: Self.image($0.profile_path, "w185"), role: $0.known_for_department)
+        }
+    }
+
     /// One /search/multi entry, read both as a title and as a person.
     struct MultiResult: Decodable {
         struct Person: Decodable { let id: Int; let media_type: String?; let name: String?; let profile_path: String?; let known_for_department: String? }
