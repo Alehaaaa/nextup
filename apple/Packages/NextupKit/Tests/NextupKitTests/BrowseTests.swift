@@ -60,6 +60,29 @@ final class BrowseTests: XCTestCase {
         XCTAssertEqual(credits.first?.role, "Alice, Director")
     }
 
+    func testKnownForKeepsMainDepartmentAndDropsAppearances() {
+        func entry(_ id: Int, _ name: String, _ role: String, _ department: String, votes: Int, genres: [Int] = [],
+                   type: String = "movie") -> TMDBClient.KnownForEntry {
+            let title = TMDBClient.Title(id: id, media_type: type, title: name, name: nil, overview: nil, poster_path: nil,
+                                         backdrop_path: nil, release_date: "2001-01-01", first_air_date: nil, vote_average: nil)
+            return TMDBClient.KnownForEntry(title: title, role: role, department: department, voteCount: votes, genreIDs: genres)
+        }
+        let known = TMDBClient.knownFor([
+            entry(1, "Small", "Bob", "Acting", votes: 10),
+            entry(2, "Big", "Alice", "Acting", votes: 5000),
+            entry(3, "Late Show", "Himself", "Acting", votes: 9000, type: "tv"),
+            entry(4, "Talk", "Guest", "Acting", votes: 8000, genres: [10767], type: "tv"),
+            entry(5, "Directed", "Director", "Directing", votes: 99999),
+            entry(2, "Big", "Alice (voice)", "Acting", votes: 5000),
+        ], department: "Acting")
+        XCTAssertEqual(known.map(\.item.title), ["Big", "Small"])
+        XCTAssertEqual(known.first?.role, "Alice, Alice (voice)")
+
+        let director = TMDBClient.knownFor([entry(5, "Directed", "Director", "Directing", votes: 1),
+                                            entry(6, "Cameo", "Waiter", "Acting", votes: 100)], department: "Directing")
+        XCTAssertEqual(director.map(\.item.title), ["Directed"])
+    }
+
     func testHomeArrangement() {
         let ids = ["cw", "top10", "addon:a", "addon:b", "new"]
         XCTAssertEqual(HomeArrangement.arrange(ids, order: []), ids)

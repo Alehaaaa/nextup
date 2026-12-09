@@ -320,7 +320,7 @@ struct BrowseView: View {
     }
 }
 
-/// Photo, name, what they're known for, dates and biography above a person's credits.
+/// Photo, name, what they're known for, dates, biography and a Known For row above a person's credits.
 private struct PersonHeader: View {
     let person: PersonDetail
     @State private var expanded = false
@@ -348,6 +348,19 @@ private struct PersonHeader: View {
                         .buttonStyle(.borderless)
                 }
                 .frame(maxWidth: 820, alignment: .leading)
+            }
+            if !person.knownForCredits.isEmpty {
+                PosterRail(title: "Known For", items: person.knownForCredits) { credit in
+                    NavigationLink(value: credit.item) {
+                        PosterCard(item: credit.item, caption: [credit.item.year.map(String.init), credit.role.isEmpty ? nil : credit.role]
+                            .compactMap { $0 }.joined(separator: " · "))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { TitleContextMenu(item: credit.item) }
+                }
+                // The page already insets its content; the row runs edge to edge like every other row.
+                .padding(.horizontal, -Theme.gutter)
+                .padding(.vertical, 4)
             }
             Text("Credits").font(.title3.weight(.bold))
         }

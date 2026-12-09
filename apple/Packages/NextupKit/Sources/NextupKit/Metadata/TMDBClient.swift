@@ -64,6 +64,33 @@ public struct TMDBClient: Sendable {
         return response.results.compactMap { $0.item(defaultKind: nil) }
     }
 
+    /// Titles and people matching a name, in TMDB's order. People come with what they're known for
+    /// ("Acting", "Directing") as their role.
+    public func searchAll(_ query: String) async throws -> (titles: [MediaItem], people: [TMDBRef]) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ([], []) }
+        let response: Page<MultiResult> = try await get("/search/multi", ["query": trimmed, "include_adult": "false"], cacheFor: 3600)
+        let titles = response.results.compactMap { $0.title.item(defaultKind: nil) }
+        let people = response.results.compactMap { result -> TMDBRef? in
+            guard let person = result.person, person.media_type == "person", let name = person.name, !name.isEmpty else { return nil }
+            return TMDBRef(id: person.id, name: name, imageURL: Self.image(person.profile_path, "w185"),
+                           role: person.known_for_department)
+        }
+        return (titles, people)
+    }
+
+    /// One /search/multi entry, read both as a title and as a person.
+    struct MultiResult: Decodable {
+        struct Person: Decodable { let id: Int; let media_type: String?; let name: String?; let profile_path: String?; let known_for_department: String? }
+        let title: Title
+        let person: Person?
+
+        init(from decoder: Decoder) throws {
+            title = try Title(from: decoder)
+            person = try? Person(from: decoder)
+        }
+    }
+
     // MARK: Detail
 
     public func detail(kind: MediaKind, tmdbID: Int) async throws -> MediaDetail {

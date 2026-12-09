@@ -89,6 +89,8 @@ public struct PersonDetail: Hashable, Sendable {
     public var imdbID: String?
     /// Every title, most popular first, with the person's role in it.
     public var credits: [PersonCredit]
+    /// Their best-known work in their main department, most voted first, for the Known For row.
+    public var knownForCredits: [PersonCredit] = []
 }
 
 public struct PersonCredit: Identifiable, Hashable, Sendable {
@@ -156,7 +158,10 @@ extension TMDBClient {
             let popularity: Double?
             let character: String?
             let job: String?
+            let department: String?
             let episode_count: Int?
+            let vote_count: Int?
+            let genre_ids: [Int]?
 
             var title_: TMDBClient.Title {
                 TMDBClient.Title(id: id, media_type: media_type, title: title, name: name, overview: overview, poster_path: poster_path,
@@ -178,6 +183,15 @@ extension TMDBClient {
             let combined_credits: Credits?
         }
         let raw: Raw = try await get("/person/\(id)", ["append_to_response": "combined_credits"])
+        let cast = raw.combined_credits?.cast ?? []
+        let crew = raw.combined_credits?.crew ?? []
+        let knownFor = Self.knownFor(
+            (cast.map { KnownForEntry(title: $0.title_, role: $0.character ?? "", department: "Acting",
+                                      voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? []) }
+             + crew.map { KnownForEntry(title: $0.title_, role: $0.job ?? "", department: $0.department ?? "",
+                                        voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? []) }),
+            department: raw.known_for_department
+        )
         return PersonDetail(
             ref: TMDBRef(id: raw.id, name: raw.name, imageURL: Self.image(raw.profile_path, "h632")),
             biography: raw.biography ?? "",
@@ -189,8 +203,55 @@ extension TMDBClient {
             credits: Self.mergeCredits(
                 cast: (raw.combined_credits?.cast ?? []).map { ($0.title_, $0.character ?? "", $0.popularity ?? 0, $0.episode_count) },
                 crew: (raw.combined_credits?.crew ?? []).map { ($0.title_, $0.job ?? "", $0.popularity ?? 0, $0.episode_count) }
-            )
+            ),
+            knownForCredits: knownFor
         )
+    }
+
+    struct KnownForEntry {
+        var title: Title
+        var role: String
+        var department: String
+        var voteCount: Int
+        var genreIDs: [Int]
+        var appearanceFree: Bool { genreIDs.allSatisfy { !TMDBClient.appearanceGenres.contains($0) } }
+    }
+
+    /// TMDB's genres for talk shows, news and reality TV: guest spots there are not what anyone is known for.
+    static let appearanceGenres: Set<Int> = [10763, 10764, 10767]
+
+    /// The titles someone is best known for, like TMDB's own Known For: work in their main
+    /// department (acting for actors, directing for directors), without talk shows, news, reality TV
+    /// or appearances as themselves, the most voted first. Roles in one title are joined.
+    static func knownFor(_ entries: [KnownForEntry], department: String?, limit: Int = 12) -> [PersonCredit] {
+        let selfRoles: Set<String> = ["self", "himself", "herself", "themselves", "themself"]
+        let eligible = entries.filter { entry in
+            let role = entry.role.lowercased().trimmingCharacters(in: .whitespaces)
+            return entry.appearanceFree && !selfRoles.contains(role) && !role.hasPrefix("self ") && !role.hasPrefix("self -")
+        }
+        let inDepartment = eligible.filter { $0.department == department }
+        let pool = inDepartment.isEmpty ? eligible : inDepartment
+        var order: [String] = []
+        var merged: [String: (credit: PersonCredit, votes: Int)] = [:]
+        for entry in pool {
+            guard let item = entry.title.item(defaultKind: nil), !item.title.isEmpty else { continue }
+            let role = entry.role.trimmingCharacters(in: .whitespaces)
+            if var existing = merged[item.id] {
+                if !role.isEmpty, !existing.credit.role.components(separatedBy: ", ").contains(role) {
+                    existing.credit.role = existing.credit.role.isEmpty ? role : existing.credit.role + ", " + role
+                }
+                existing.votes = max(existing.votes, entry.voteCount)
+                merged[item.id] = existing
+            } else {
+                order.append(item.id)
+                merged[item.id] = (PersonCredit(item: item, role: role, popularity: Double(entry.voteCount)), entry.voteCount)
+            }
+        }
+        return order.enumerated()
+            .compactMap { offset, id in merged[id].map { (offset, $0) } }
+            .sorted { $0.1.votes != $1.1.votes ? $0.1.votes > $1.1.votes : $0.0 < $1.0 }
+            .prefix(limit)
+            .map { $0.1.credit }
     }
 
     /// One entry per title: roles joined, talk-show cameos and untitled entries left out, most popular first.

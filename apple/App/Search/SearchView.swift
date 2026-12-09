@@ -5,6 +5,7 @@ struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var results: [MediaItem] = []
+    @State private var people: [TMDBRef] = []
     @State private var isSearching = false
     @State private var message: String?
     @State private var trendingMovies: [MediaItem] = []
@@ -49,14 +50,15 @@ struct SearchView: View {
         ScrollView {
             if query.isEmpty && !(trendingMovies.isEmpty && trendingSeries.isEmpty) {
                 discover
-            } else if results.isEmpty {
+            } else if results.isEmpty && people.isEmpty {
                 ContentUnavailableView {
                     Label(query.isEmpty ? "Search" : "No results", systemImage: "magnifyingglass")
                 } description: {
-                    Text(message ?? (query.isEmpty ? "Find movies and shows." : "Try another title."))
+                    Text(message ?? (query.isEmpty ? "Find movies, shows and people." : "Try another name."))
                 }
                 .padding(.top, 80)
             } else {
+                if !people.isEmpty { peopleRow }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                     ForEach(results) { item in
                         NavigationLink(value: item) {
@@ -72,6 +74,21 @@ struct SearchView: View {
             }
         }
         .overlay(alignment: .top) { if isSearching { ProgressView().padding() } }
+    }
+
+    /// Actors, directors and writers matching the search, each opening their page.
+    private var peopleRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("People").font(.title3.weight(.bold)).padding(.horizontal, Theme.gutter)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(people) { person in PersonCircle(person: person, size: 76) }
+                }
+                .padding(.horizontal, Theme.gutter)
+            }
+            .scrollClipDisabled()
+        }
+        .padding(.top, 12)
     }
 
     /// Every enabled provider that can search by name, at once.
@@ -141,7 +158,7 @@ struct SearchView: View {
 
     private func search(_ text: String) async {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { results = []; message = nil; return }
+        guard !text.isEmpty else { results = []; people = []; message = nil; return }
         isSearching = true
         defer { isSearching = false }
         message = nil
@@ -149,9 +166,12 @@ struct SearchView: View {
         let tmdb = model.tmdb
         if tmdb.isConfigured {
             do {
-                results = try await tmdb.search(text)
+                let found = try await tmdb.searchAll(text)
+                results = found.titles
+                people = found.people
             } catch {
                 results = []
+                people = []
                 message = error.localizedDescription
             }
             return
@@ -168,6 +188,7 @@ struct SearchView: View {
             }
         }
         var seen = Set<String>()
+        people = []
         results = found.filter { seen.insert($0.id).inserted }
         if results.isEmpty && model.addons.isEmpty {
             message = "Add a TMDB token or install a catalog addon (such as Cinemeta) in Settings to search."
