@@ -42,6 +42,7 @@ private struct CardShape: ViewModifier {
 
 /// Portrait poster with the title under it.
 struct PosterCard: View {
+    @Environment(AppModel.self) private var model: AppModel?
     let item: MediaItem
     var width: CGFloat? = nil
     var progress: Double? = nil
@@ -62,6 +63,7 @@ struct PosterCard: View {
                 .overlay {
                     if let downloadFraction { DownloadSweep(fraction: downloadFraction, status: downloadStatus) }
                 }
+                .overlay(alignment: .topTrailing) { WatchedBadge(watched: model?.isMovieWatched(item) ?? false) }
                 .modifier(CardShape())
             if showsTitle {
                 VStack(alignment: .leading, spacing: 2) {
@@ -78,6 +80,7 @@ struct PosterCard: View {
 
 /// Landscape card: backdrop art with the title over a soft scrim, like a TV app's wide row.
 struct WideCard: View {
+    @Environment(AppModel.self) private var model: AppModel?
     let item: MediaItem
     var width: CGFloat? = nil
     var progress: Double? = nil
@@ -103,9 +106,59 @@ struct WideCard: View {
                 }
                 .padding(12)
             }
+            .overlay(alignment: .topTrailing) { WatchedBadge(watched: model?.isMovieWatched(item) ?? false) }
             .modifier(CardShape())
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
+    }
+}
+
+/// A system checkmark in the corner of a watched movie's artwork.
+struct WatchedBadge: View {
+    let watched: Bool
+
+    var body: some View {
+        if watched {
+            Image(systemName: "checkmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, Theme.accent)
+                .font(.title3)
+                .padding(8)
+                .accessibilityLabel("Watched")
+        }
+    }
+}
+
+/// A large backdrop card with the title, a caption and two lines of synopsis under it, for rows
+/// that should stand out (Recommended for You, Most Anticipated).
+struct FeatureCard: View {
+    @Environment(AppModel.self) private var model: AppModel?
+    let item: MediaItem
+    var caption: String? = nil
+
+    var body: some View {
+        let width = Theme.railWideWidth * 1.35
+        return VStack(alignment: .leading, spacing: 8) {
+            ArtworkImage(url: item.backdropURL ?? item.posterURL)
+                .frame(width: width, height: width / Theme.wideAspect)
+                .overlay(alignment: .topTrailing) { WatchedBadge(watched: model?.isMovieWatched(item) ?? false) }
+                .modifier(CardShape())
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(item.title).font(.headline).lineLimit(1)
+                    if let caption, !caption.isEmpty {
+                        Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                if !item.overview.isEmpty {
+                    Text(item.overview).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(width: width, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -211,10 +264,14 @@ struct TitleContextMenu: View {
                     : Label("Add to Favorites", systemImage: "heart")
             }
             if item.kind == .movie {
-                Button {
-                    model.markWatched(item)
-                } label: {
-                    Label("Mark as Watched", systemImage: "checkmark.circle")
+                if model.isMovieWatched(item) {
+                    Button { model.setWatched(false, item: item) } label: {
+                        Label("Mark as Unwatched", systemImage: "eye.slash")
+                    }
+                } else {
+                    Button { model.markWatched(item) } label: {
+                        Label("Mark as Watched", systemImage: "checkmark.circle")
+                    }
                 }
             }
         }

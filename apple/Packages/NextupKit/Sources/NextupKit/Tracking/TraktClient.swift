@@ -28,8 +28,8 @@ public enum TraktPollResult: Sendable, Equatable {
 public final class TraktClient: @unchecked Sendable {
     public static let clientID = "76697eeb2143258ec076134ed0a1d99fa075ef6e1e68263b00cd61e86540794b"
     static let clientSecret = "74f0994f0783dfb470645685dbf39675f0102fd66f475579ae1de7b2ec2bd466"
-    private let base = "https://api.trakt.tv"
-    private let http: HTTPClient
+    let base = "https://api.trakt.tv"
+    let http: HTTPClient
     private let secrets: SecretStoring
     private let lock = NSLock()
 
@@ -102,7 +102,7 @@ public final class TraktClient: @unchecked Sendable {
         return token.access_token
     }
 
-    private func headers() async throws -> [String: String] {
+    func headers() async throws -> [String: String] {
         [
             "Authorization": "Bearer \(try await refreshIfNeeded())",
             "trakt-api-version": "2",

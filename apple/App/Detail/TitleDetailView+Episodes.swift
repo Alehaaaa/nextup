@@ -114,6 +114,34 @@ extension TitleDetailView {
 
     @ViewBuilder
     var seasonMenu: some View {
+        HStack(alignment: .firstTextBaseline) {
+            seasonPicker
+            Spacer()
+            if !episodes.isEmpty {
+                let numbers = episodes.map(\.number)
+                let allWatched = episodes.allSatisfy(isWatched)
+                Menu {
+                    if allWatched {
+                        Button { model.setWatched(false, item: item, season: season, episodes: numbers) } label: {
+                            Label("Mark Season as Unwatched", systemImage: "eye.slash")
+                        }
+                    } else {
+                        Button { model.setWatched(true, item: item, season: season, episodes: numbers) } label: {
+                            Label("Mark Season as Watched", systemImage: "checkmark.circle")
+                        }
+                    }
+                } label: {
+                    Image(systemName: allWatched ? "checkmark.circle.fill" : "checkmark.circle")
+                }
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(allWatched ? "Season watched" : "Mark season")
+            }
+        }
+    }
+
+    @ViewBuilder
+    var seasonPicker: some View {
         if seasonNumbers.count > 1 {
             Picker("Season", selection: $season) {
                 ForEach(seasonNumbers, id: \.self) { Text("Season \($0)").tag($0) }
@@ -155,8 +183,21 @@ extension TitleDetailView {
             } label: { Label("Download", systemImage: "arrow.down.circle") }
             Button { openSources(for: episode, intent: .download) } label: { Label("Download From…", systemImage: "list.bullet") }
         }
-        Button { model.markWatched(item, season: episode.season, episode: episode.number) } label: {
-            Label("Mark as Watched", systemImage: "checkmark.circle")
+        if isWatched(episode) {
+            Button { model.setWatched(false, item: item, season: episode.season, episodes: [episode.number]) } label: {
+                Label("Mark as Unwatched", systemImage: "eye.slash")
+            }
+        } else {
+            Button { model.markWatched(item, season: episode.season, episode: episode.number) } label: {
+                Label("Mark as Watched", systemImage: "checkmark.circle")
+            }
+            // Everything up to here, for catching up on a show watched elsewhere.
+            let earlier = episodes.filter { $0.season == episode.season && $0.number <= episode.number }.map(\.number)
+            if earlier.count > 1 {
+                Button { model.setWatched(true, item: item, season: episode.season, episodes: earlier) } label: {
+                    Label("Mark Watched Up to Here", systemImage: "checkmark.circle.badge.plus")
+                }
+            }
         }
     }
 

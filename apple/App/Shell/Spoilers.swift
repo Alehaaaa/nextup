@@ -2,8 +2,10 @@ import SwiftUI
 import NextupKit
 
 extension AppModel {
-    /// Finished, or before the episode Continue Watching is on.
+    /// In the watched history (Trakt's or this device's), finished, or before the episode
+    /// Continue Watching is on.
     func isEpisodeWatched(_ item: MediaItem, season: Int, episode: Int) -> Bool {
+        if watchedHistory.isEpisodeWatched(item, season: season, episode: episode) { return true }
         guard let entry = continueWatching().first(where: { $0.id == item.id }),
               let s = entry.season, let e = entry.episode else { return false }
         if season != s { return season < s }

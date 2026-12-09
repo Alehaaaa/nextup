@@ -128,10 +128,9 @@ extension TitleDetailView {
 
     /// The episode Play would start: where Continue Watching is, else the first one shown.
     var currentEpisode: Episode? {
-        if let entry = resumeEntry, let s = entry.season, let e = entry.episode {
-            let number = entry.isFinished ? e + 1 : e
-            if let match = episodes.first(where: { $0.season == s && $0.number == number }) { return match }
-            if s == season { return nil }
+        if let next = nextUp {
+            if let match = episodes.first(where: { $0.season == next.season && $0.number == next.episode }) { return match }
+            if next.season == season { return nil }
         }
         return episodes.first
     }
@@ -185,13 +184,12 @@ extension TitleDetailView {
     }
 
     var primaryLabel: (title: String, code: String?) {
-        guard let entry = resumeEntry else {
-            return item.kind == .series ? ("Play", "S01E01") : ("Play", nil)
+        if let next = nextUp {
+            return (next.resume ? "Resume" : "Next", Episode.formatCode(season: next.season, episode: next.episode))
         }
-        if let s = entry.season, let e = entry.episode {
-            return entry.isFinished ? ("Next", Episode.formatCode(season: s, episode: e + 1)) : ("Resume", Episode.formatCode(season: s, episode: e))
-        }
-        return ("Resume", nil)
+        if item.kind == .series { return ("Play", "S01E01") }
+        if let entry = resumeEntry, !entry.isFinished { return ("Resume", nil) }
+        return model.isMovieWatched(item) ? ("Play Again", nil) : ("Play", nil)
     }
 
     func playPrimary() { open(primaryTarget) }
@@ -199,10 +197,9 @@ extension TitleDetailView {
     /// What Play opens: the movie, or the episode to resume or start with.
     var primaryTarget: SourceTarget {
         guard item.kind == .series else { return SourceTarget(item: item) }
-        if let entry = resumeEntry, let s = entry.season, let e = entry.episode {
-            let next = entry.isFinished ? e + 1 : e
-            let title = episodes.first { $0.season == s && $0.number == next }?.title
-            return SourceTarget(item: item, season: s, episode: next, episodeTitle: title)
+        if let next = nextUp {
+            let title = episodes.first { $0.season == next.season && $0.number == next.episode }?.title
+            return SourceTarget(item: item, season: next.season, episode: next.episode, episodeTitle: title)
         }
         let first = episodes.first
         return SourceTarget(item: item, season: first?.season ?? 1, episode: first?.number ?? 1, episodeTitle: first?.title)

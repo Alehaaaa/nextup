@@ -50,13 +50,16 @@ struct HomeView: View {
             SettingsToolbarItem()
         }
         .refreshable {
+            await model.refreshWatchedHistory(force: true)
             refresh += 1
             await loadHero()
         }
         .task(id: "\(model.accountsRevision)-\(model.addons.count)") {
             async let lists: Void = model.refreshMDBListLists()
+            async let traktLists: Void = model.refreshTraktLists()
             await loadHero()
             await lists
+            await traktLists
         }
     }
 

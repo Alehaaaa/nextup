@@ -15,6 +15,20 @@ final class AppModel {
     let mdblist: MDBListClient
     /// The user's MDBList lists, for Discover and Home. Loaded by `refreshMDBListLists()`.
     var mdblistLists: [MDBListClient.UserList] = []
+    /// Your Trakt lists and the ones you liked, for Discover and Home. Loaded by `refreshTraktLists()`.
+    var traktLists: [TraktList] = []
+    /// Popular public Trakt lists, for Discover.
+    var traktPopularLists: [TraktList] = []
+    /// Everything watched: Trakt's full history plus this device's. Saved to a file on change.
+    var watchedHistory: WatchedHistory { didSet { historyStore.update { [watchedHistory] in $0 = watchedHistory } } }
+    let historyStore = WatchedHistoryStore()
+    /// When Trakt's activity was last checked, so foregrounding the app often doesn't refetch.
+    @ObservationIgnored var historyCheckedAt: Date?
+    @ObservationIgnored var historyRefresh: Task<Void, Never>?
+    /// Trakt's Up Next and hidden shows, worked out once per history change.
+    @ObservationIgnored var upNextCache: (activity: String, entries: [TraktPausedEntry])?
+    /// Which watched titles the "Because You Watched" rows start from; changes every launch and refresh.
+    @ObservationIgnored var becauseRotation = Int.random(in: 0..<997)
     let downloads: DownloadManager
 
     var addons: [InstalledAddon] { didSet { defaults.save(addons, key: Keys.addons); settingsChanged() } }
@@ -61,6 +75,7 @@ final class AppModel {
         self.simkl = SimklClient(secrets: secrets)
         self.mdblist = MDBListClient(secrets: secrets)
         self.downloads = DownloadManager(defaults: defaults)
+        self.watchedHistory = WatchedHistoryStore().history
         self.addons = defaults.load([InstalledAddon].self, key: Keys.addons) ?? []
         self.favorites = defaults.load([MediaItem].self, key: Keys.favorites) ?? []
         self.watchlist = defaults.load([MediaItem].self, key: Keys.watchlist) ?? []
@@ -199,11 +214,13 @@ final class AppModel {
         if isFavorite(item) { favorites.removeAll { $0.id == item.id } } else { favorites.insert(item, at: 0) }
     }
 
-    /// Marks a movie finished: it leaves Continue Watching and Trakt hears about it.
+    /// Marks a movie or episode finished: it leaves Continue Watching, joins the watched history,
+    /// and Trakt (history), Simkl and MDBList (scrobble) hear about it.
     func markWatched(_ item: MediaItem, season: Int? = nil, episode: Int? = nil) {
-        record(WatchProgress(item: item, season: season, episode: episode, position: 1, duration: 1))
+        setWatched(true, item: item, season: season, episodes: episode.map { [$0] } ?? [])
+        guard simkl.isSignedIn || mdblist.isConfigured else { return }
         let ep = season.flatMap { s in episode.map { (season: s, number: $0) } }
-        scrobble(.stop, item: item, episode: ep, progress: 100)
+        scrobble(.stop, item: item, episode: ep, progress: 100, trakt: false)
     }
 
     // MARK: Progress
@@ -216,6 +233,11 @@ final class AppModel {
     func record(_ entry: WatchProgress) {
         progress.record(entry)
         progressRevision += 1
+        if entry.isFinished, !(entry.position == 1 && entry.duration == 1) {
+            // Played to the end here: the scrobble tells Trakt, so its copy can show it at once.
+            let episodes = entry.season.flatMap { s in entry.episode.map { [(season: s, episode: $0)] } } ?? []
+            watchedHistory.set(true, item: entry.item, episodes: episodes, alsoTrakt: trakt.isSignedIn)
+        }
         // Finishing an episode of a show that keeps its next episodes: queue the one that's now due.
         if entry.season != nil, entry.isFinished, downloads.autoDownloadCount(for: entry.item.id) > 0,
            autoDownloadTriggers[entry.item.id] != entry.playbackKey {

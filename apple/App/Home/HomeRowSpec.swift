@@ -18,8 +18,23 @@ enum HomeRowKind: Hashable {
     case tmdb(TMDBClient.ListKind)
     /// An imported collection: its folders as tiles.
     case collection(String)
-    /// A Simkl or MDBList list.
+    /// A Simkl, MDBList or Trakt list or chart.
     case tracker(BrowseSource)
+    /// "Because You Watched …": what Trakt relates to a recently watched title. Each slot starts
+    /// from a different title, and the titles rotate on every launch and refresh.
+    case because(Int)
+    /// Movies and shows from the watched history, newest first.
+    case recentlyWatched
+}
+
+/// How a row draws its cards, so Home isn't one poster row after another.
+enum HomeRowLook: Hashable {
+    /// Posters or landscape cards, per Edit Home → Cards.
+    case standard
+    /// Big numbers beside posters (Top 10 style).
+    case ranked
+    /// Large backdrop cards with the synopsis under them.
+    case feature
 }
 
 struct HomeRowSpec: Identifiable, Hashable {
@@ -31,6 +46,7 @@ struct HomeRowSpec: Identifiable, Hashable {
     var defaultOn: Bool
     /// The heading this row is listed under in Edit Home.
     var group: String
+    var look: HomeRowLook = .standard
 
     var seeAll: BrowseSource? {
         switch kind {
@@ -46,6 +62,8 @@ struct HomeRowSpec: Identifiable, Hashable {
         case .tmdb(let list): return .tmdbList(list.rawValue)
         case .collection: return nil
         case .tracker(let source): return source
+        case .because: return nil
+        case .recentlyWatched: return .recentlyWatched
         }
     }
 }
@@ -95,6 +113,7 @@ extension AppModel {
             rows.append(HomeRowSpec(id: "trakt:watchlist", title: "Watchlist", tag: "Trakt", kind: .traktWatchlist,
                                     defaultOn: false, group: "Trakt"))
         }
+        rows += traktRows
         rows += collectionRows.filter { !pinned.contains($0.id) }
         if simkl.isSignedIn {
             for status in SimklClient.Status.allCases where !(merged && status == .plantowatch) {
@@ -126,6 +145,51 @@ extension AppModel {
                 rows.append(HomeRowSpec(id: "tmdb:\(list.rawValue)", title: list.title, tag: "TMDB", kind: .tmdb(list),
                                         defaultOn: catalogs.isEmpty, group: "TMDB"))
             }
+        }
+        return rows
+    }
+
+    /// Rows built on Trakt and the watched history. The charts are public, so they're offered
+    /// before signing in too; personal rows start on once Trakt is connected.
+    private var traktRows: [HomeRowSpec] {
+        var rows: [HomeRowSpec] = []
+        let signedIn = trakt.isSignedIn
+        let hasHistory = signedIn || !watchedHistory.local.movies.isEmpty || !watchedHistory.local.shows.isEmpty
+        if hasHistory {
+            for slot in 0..<3 {
+                rows.append(HomeRowSpec(id: "because:\(slot)", title: "Because You Watched…", tag: "Row \(slot + 1)",
+                                        kind: .because(slot), defaultOn: slot < 2, group: "For You"))
+            }
+        }
+        if signedIn {
+            rows.append(HomeRowSpec(id: "trakt:recommendations", title: "Recommended for You", tag: "Trakt",
+                                    kind: .tracker(.traktLibrary(.recommendations)), defaultOn: true, group: "For You", look: .feature))
+        }
+        if hasHistory {
+            rows.append(HomeRowSpec(id: "history:recent", title: "Recently Watched", kind: .recentlyWatched, defaultOn: false, group: "For You"))
+        }
+        for kind in [MediaKind.movie, .series] {
+            for chart in TraktChart.allCases where chart.supports(kind) {
+                let look: HomeRowLook
+                switch chart {
+                case .trending, .boxoffice: look = .ranked
+                case .anticipated: look = .feature
+                default: look = .standard
+                }
+                rows.append(HomeRowSpec(id: "trakt:\(chart.rawValue):\(kind.rawValue)", title: BrowseSource.chartTitle(chart, kind), tag: "Trakt",
+                                        kind: .tracker(.traktChart(chart, kind)),
+                                        defaultOn: signedIn && chart == .trending, group: "Trakt Charts", look: look))
+            }
+        }
+        if signedIn {
+            for library in [TraktLibrary.history, .collection, .ratings, .favorites] {
+                rows.append(HomeRowSpec(id: "trakt:\(library.rawValue)", title: library.title, tag: "Trakt",
+                                        kind: .tracker(.traktLibrary(library)), defaultOn: false, group: "Trakt"))
+            }
+        }
+        for list in traktLists {
+            rows.append(HomeRowSpec(id: "traktlist:\(list.id)", title: list.name, tag: "Trakt", kind: .tracker(.traktList(list)),
+                                    defaultOn: false, group: "Trakt Lists"))
         }
         return rows
     }

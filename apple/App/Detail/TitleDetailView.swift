@@ -134,6 +134,13 @@ struct TitleDetailView: View {
                         ? Label("Remove from Favorites", systemImage: "heart.slash")
                         : Label("Add to Favorites", systemImage: "heart")
                 }
+                if item.kind == .movie {
+                    if model.isMovieWatched(item) {
+                        Button { model.setWatched(false, item: item) } label: { Label("Mark as Unwatched", systemImage: "eye.slash") }
+                    } else {
+                        Button { model.markWatched(item) } label: { Label("Mark as Watched", systemImage: "checkmark.circle") }
+                    }
+                }
                 if detail?.trailerYouTubeKey != nil || item.imdbID != nil {
                     Button { playTrailer() } label: { Label("Watch Trailer", systemImage: "film") }
                         .disabled(loadingTrailer)
@@ -152,6 +159,19 @@ struct TitleDetailView: View {
 
     var resumeEntry: WatchProgress? {
         model.continueWatching().first { $0.id == item.id }
+    }
+
+    /// The episode Play starts: this device's Continue Watching, or the one after the furthest
+    /// episode in the watched history (Trakt included), whichever is further along.
+    var nextUp: (season: Int, episode: Int, resume: Bool)? {
+        guard item.kind == .series else { return nil }
+        var local: (season: Int, episode: Int, resume: Bool)?
+        if let entry = resumeEntry, let s = entry.season, let e = entry.episode {
+            local = entry.isFinished ? (s, e + 1, false) : (s, e, true)
+        }
+        guard let history = model.historyNextEpisode(of: item, seasons: detail?.seasons ?? []) else { return local }
+        guard let local else { return (history.season, history.episode, false) }
+        return (history.season, history.episode) > (local.season, local.episode) ? (history.season, history.episode, false) : local
     }
 
     /// Changes when the title's IMDb id or the rating settings change, to reload the chips.
@@ -206,7 +226,7 @@ struct TitleDetailView: View {
             self.error = error.localizedDescription
         }
         if item.kind == .series {
-            if let resume = resumeEntry?.season, seasonNumbers.contains(resume) { season = resume }
+            if let resume = nextUp?.season, seasonNumbers.contains(resume) { season = resume }
             else if let first = seasonNumbers.first { season = first }
             await loadEpisodes()
         }

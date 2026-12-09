@@ -62,11 +62,14 @@ struct NextupApp: App {
                 // Sync when the app opens, comes back, or goes away.
                 .task {
                     await sync.syncNow()
+                    // Watched status everywhere comes from the full Trakt history.
+                    await model.refreshWatchedHistory()
                     // Shows set to keep their next episodes: queue whatever became due elsewhere.
                     await model.topUpAllAutoDownloads()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .inactive { Task { await sync.syncNow() } }
+                    if phase == .active { Task { await model.refreshWatchedHistory() } }
                     #if os(iOS)
                     if phase == .active { Task { await model.updates.checkAutomatically() } }
                     #endif

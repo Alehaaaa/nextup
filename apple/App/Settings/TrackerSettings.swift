@@ -7,24 +7,43 @@ struct TraktSection: View {
     @Environment(AppModel.self) private var model
     @State private var showingSignIn = false
     @State private var signedIn = false
+    @State private var refreshing = false
 
     var body: some View {
         Section {
             if signedIn {
                 Label("Connected to Trakt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                LabeledContent("Watched History") {
+                    let history = model.watchedHistory.trakt
+                    Text("\(history.movies.count) movies · \(history.shows.count) shows")
+                }
+                Button(refreshing ? "Syncing History…" : "Sync History Now") {
+                    refreshing = true
+                    Task {
+                        await model.refreshWatchedHistory(force: true)
+                        refreshing = false
+                    }
+                }
+                .disabled(refreshing)
                 Button("Sign out", role: .destructive) {
                     model.trakt.signOut()
                     model.accountsChanged()
                     signedIn = false
+                    Task { await model.refreshWatchedHistory() }
                 }
             } else {
                 Button("Connect Trakt") { showingSignIn = true }
             }
+            Toggle("Hide Watched in Discovery", isOn: Binding(get: { model.preferences.hideWatchedInDiscovery },
+                                                               set: { model.preferences.hideWatchedInDiscovery = $0 }))
         } footer: {
-            Text("Scrobbles what you watch and brings your paused items and watchlist to Home and Discover.")
+            Text("Scrobbles what you watch, marks everything in your Trakt history as watched, and brings Continue Watching, recommendations, charts and your lists to Home and Discover. Hide Watched leaves watched titles out of charts and recommendations.")
         }
         .onAppear { signedIn = model.trakt.isSignedIn }
-        .sheet(isPresented: $showingSignIn, onDismiss: { signedIn = model.trakt.isSignedIn }) {
+        .sheet(isPresented: $showingSignIn, onDismiss: {
+            signedIn = model.trakt.isSignedIn
+            if signedIn { Task { await model.refreshWatchedHistory(force: true) } }
+        }) {
             TraktSignInView()
                 .environment(model)
         }

@@ -9,14 +9,19 @@ struct TraktPausedEntry: Identifiable, Hashable {
     var episodeTitle: String?
     /// 0…1
     var progress: Double
+    /// The next episode of a show from the watched history, not a paused one.
+    var upNext = false
+    /// When it was paused, or last watched.
+    var date: Date?
     var id: String { item.id }
 
     var caption: String {
         var parts: [String] = []
+        if upNext { parts.append("Next") }
         if let season, let episode {
             parts.append(Episode.formatLine(season: season, episode: episode, title: episodeTitle))
         }
-        parts.append("\(Int(progress * 100))% watched")
+        if !upNext { parts.append("\(Int(progress * 100))% watched") }
         return parts.joined(separator: " · ")
     }
 }
@@ -73,6 +78,20 @@ extension AppModel {
         return await tmdb.withArtwork(items)
     }
 
+    /// Trakt's Continue Watching: what is paused on any Trakt app, and the next episode of shows
+    /// watched recently, newest first, one entry per title.
+    func traktContinueWatching() async throws -> [TraktPausedEntry] {
+        async let paused = traktPaused()
+        async let upNext = traktUpNext()
+        let pausedEntries = try await paused
+        var byID: [String: TraktPausedEntry] = [:]
+        for entry in pausedEntries + (await upNext) {
+            if let existing = byID[entry.id], (existing.date ?? .distantPast) >= (entry.date ?? .distantPast) { continue }
+            byID[entry.id] = entry
+        }
+        return byID.values.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+
     /// Movies and episodes paused on Trakt, most recent first, one entry per title.
     func traktPaused() async throws -> [TraktPausedEntry] {
         guard trakt.isSignedIn else { return [] }
@@ -90,7 +109,7 @@ extension AppModel {
                 }
                 guard seen.insert(item.id).inserted else { return nil }
                 return TraktPausedEntry(item: item, season: entry.episode?.season, episode: entry.episode?.number,
-                                        episodeTitle: entry.episode?.title, progress: entry.progress / 100)
+                                        episodeTitle: entry.episode?.title, progress: entry.progress / 100, date: entry.paused_at)
             }
         let items = await tmdb.withArtwork(entries.map(\.item))
         for index in entries.indices { entries[index].item = items[index] }

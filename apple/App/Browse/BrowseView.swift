@@ -100,7 +100,9 @@ struct BrowseView: View {
         case .continueWatching: return "Titles you start watching show up here."
         case .watchlist, .allWatchlists: return "Add titles to your watchlist from their page or by holding a poster."
         case .favorites: return "Titles you mark as favorites show up here."
-        case .traktWatchlist, .traktPaused, .traktCalendar: return model.trakt.isSignedIn ? "Nothing on Trakt yet." : "Sign in to Trakt in Settings."
+        case .traktWatchlist, .traktPaused, .traktCalendar, .traktLibrary:
+            return model.trakt.isSignedIn ? "Nothing on Trakt yet." : "Sign in to Trakt in Settings."
+        case .recentlyWatched: return "Movies and episodes you finish show up here, with your whole Trakt history."
         default:
             if source.isTMDBDiscover || source == .top10, !model.tmdb.isConfigured { return "Add a TMDB token in Settings to browse." }
             return "No titles match these filters."
@@ -308,15 +310,20 @@ struct BrowseView: View {
         case .traktWatchlist:
             return BrowsePage(items: try await model.traktWatchlistItems(), hasMore: false)
         case .traktPaused:
-            let entries = try await model.traktPaused()
+            let entries = try await model.traktContinueWatching()
             captions = Dictionary(entries.map { ($0.item.id, $0.caption) }, uniquingKeysWith: { first, _ in first })
             return BrowsePage(items: entries.map(\.item), hasMore: false)
         case .traktCalendar:
             let entries = try await model.traktCalendar()
             captions = Dictionary(entries.map { ($0.item.id, $0.caption) }, uniquingKeysWith: { first, _ in first })
             return BrowsePage(items: entries.map(\.item), hasMore: false)
-        case .simkl, .mdblistWatchlist, .mdblist:
-            return try await model.trackerPage(source, served: served)
+        case .simkl, .mdblistWatchlist, .mdblist, .traktChart, .traktLibrary, .traktList, .traktRelated:
+            return try await model.trackerPage(source, served: served, page: page)
+        case .recentlyWatched:
+            await model.refreshWatchedHistory()
+            let entries = await model.recentlyWatchedEntries(limit: 200)
+            captions = Dictionary(entries.map { ($0.item.id, $0.caption) }, uniquingKeysWith: { first, _ in first })
+            return BrowsePage(items: entries.map(\.item), hasMore: false)
         case .collectionSource(let collectionSource):
             return try await model.collectionPage(collectionSource, page: page, skip: served).page
         }

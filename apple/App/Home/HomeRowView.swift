@@ -23,16 +23,26 @@ struct HomeRowView: View {
     private var items: [MediaItem] { current.items }
     private var paused: [TraktPausedEntry] { current.paused }
 
-    /// This device's progress first, then Trakt's paused items it doesn't already have.
+    /// This device's progress and Trakt's (paused anywhere, or the next episode of a show watched
+    /// elsewhere) by date, one card per title: whichever saw the title last wins.
     private var mergedContinueWatching: [MergedResume] {
-        let local = model.continueWatching().map {
-            MergedResume(item: $0.item, progress: $0.fraction, caption: Self.caption(for: $0), localID: $0.id)
+        var byID: [String: (MergedResume, Date)] = [:]
+        for entry in model.continueWatching() {
+            byID[entry.item.id] = (MergedResume(item: entry.item, progress: entry.fraction, caption: Self.caption(for: entry), localID: entry.id),
+                                   entry.updatedAt)
         }
-        let known = Set(local.map(\.item.id))
-        let remote = paused.filter { !known.contains($0.item.id) }.map {
-            MergedResume(item: $0.item, progress: $0.progress, caption: $0.caption, localID: nil)
+        for entry in paused {
+            let date = entry.date ?? .distantPast
+            if let existing = byID[entry.item.id] {
+                guard date > existing.1 else { continue }
+                // Keep the local card's artwork and its Remove action.
+                byID[entry.item.id] = (MergedResume(item: existing.0.item, progress: entry.progress, caption: entry.caption,
+                                                    localID: existing.0.localID), date)
+            } else {
+                byID[entry.item.id] = (MergedResume(item: entry.item, progress: entry.progress, caption: entry.caption, localID: nil), date)
+            }
         }
-        return local + remote
+        return byID.values.sorted { $0.1 > $1.1 }.map { $0.0 }
     }
 
     var body: some View {
@@ -107,8 +117,36 @@ struct HomeRowView: View {
                 let remote = model.connectedWatchlistServices.flatMap { model.remoteWatchlists[$0] ?? [] }
                 let merged = AppModel.uniqued(model.watchlist + (remote.isEmpty ? items : remote))
                 if !merged.isEmpty { titles(merged) }
-            case .traktWatchlist, .addon, .tmdb, .tracker:
+            case .traktWatchlist, .addon, .tmdb:
                 if !items.isEmpty { titles(items, pages: true) }
+            case .tracker:
+                if !items.isEmpty {
+                    switch row.look {
+                    case .standard: titles(items, pages: true)
+                    case .ranked:
+                        rail(RankedItem.ranked(items.prefix(10))) { entry in
+                            NavigationLink(value: entry.item) { Top10Card(item: entry.item, rank: entry.rank) }
+                                .buttonStyle(.plain)
+                                .contextMenu { TitleContextMenu(item: entry.item) }
+                        }
+                    case .feature:
+                        rail(items, pages: true) { item in
+                            NavigationLink(value: item) { FeatureCard(item: item, caption: Format.yearAndRating(item)) }
+                                .buttonStyle(.plain)
+                                .contextMenu { TitleContextMenu(item: item) }
+                        }
+                    }
+                }
+            case .because:
+                if !items.isEmpty { titles(items) }
+            case .recentlyWatched:
+                if !items.isEmpty {
+                    rail(items) { item in
+                        NavigationLink(value: item) { WideCard(item: item, caption: current.captions[item.id]) }
+                            .buttonStyle(.plain)
+                            .contextMenu { TitleContextMenu(item: item) }
+                    }
+                }
             case .collection(let id):
                 if let collection = model.preferences.collections.first(where: { $0.id == id }), !collection.folders.isEmpty {
                     rail(collection.folders) { folder in
@@ -146,7 +184,9 @@ struct HomeRowView: View {
         var reachEnd: (() -> Void)? = nil
         if pages { reachEnd = { Task { await loadMore() } } }
         // Spacing lives on the rail, so rows with nothing to show leave no gap on Home.
-        return PosterRail(title: row.title, items: items, seeAll: row.seeAll, tag: row.tag, onReachEnd: reachEnd, card: card)
+        // "Because You Watched" rows name the title they start from, which changes on refresh.
+        return PosterRail(title: current.title ?? row.title, items: items, seeAll: current.seeAll ?? row.seeAll,
+                          tag: current.title == nil ? row.tag : nil, onReachEnd: reachEnd, card: card)
             .padding(.bottom, 30)
     }
 
@@ -183,12 +223,12 @@ struct HomeRowView: View {
         var failed = false
         switch row.kind {
         case .continueWatching(.none) where model.trakt.isSignedIn:
-            // The single row also shows what was paused on other Trakt apps.
-            state.paused = (try? await model.traktPaused()) ?? []
+            // The single row also shows what was paused on other Trakt apps, and Trakt's Up Next.
+            state.paused = (try? await model.traktContinueWatching()) ?? []
         case .continueWatching, .watchlist, .favorites, .collection:
             break
         case .traktPaused:
-            do { state.paused = try await model.traktPaused() }
+            do { state.paused = try await model.traktContinueWatching() }
             catch { failed = true; Log.error("Trakt Continue Watching: \(Log.describe(error))", "home") }
         case .top10:
             do { state.items = Array(try await model.tmdb.trendingToday().prefix(10)) }
@@ -201,6 +241,18 @@ struct HomeRowView: View {
         case .traktWatchlist:
             do { state.items = try await model.traktWatchlistItems() }
             catch { failed = true; Log.error("Trakt watchlist: \(Log.describe(error))", "home") }
+        case .because(let slot):
+            if let found = await model.becauseYouWatched(slot: slot, refresh: refresh) {
+                state.items = found.items
+                state.title = "Because You Watched \(found.seed.title)"
+                state.seeAll = .traktRelated(found.seed)
+            } else {
+                state.items = []
+            }
+        case .recentlyWatched:
+            let entries = await model.recentlyWatchedEntries(limit: 20)
+            state.items = entries.map(\.item)
+            state.captions = Dictionary(entries.map { ($0.item.id, $0.caption) }, uniquingKeysWith: { first, _ in first })
         case .addon, .tmdb, .tracker:
             do {
                 let result = try await fetch(page: 1, skip: 0)
@@ -245,7 +297,7 @@ struct HomeRowView: View {
             let result = try await model.tmdb.listPage(list, page: page)
             return (result, result.items.count)
         case .tracker(let source):
-            let result = try await model.trackerPage(source, served: skip)
+            let result = try await model.trackerPage(source, served: skip, page: page)
             return (result, result.items.count)
         default:
             return (BrowsePage(items: [], hasMore: false), 0)
@@ -258,6 +310,10 @@ struct HomeRowState {
     var items: [MediaItem] = []
     var paused: [TraktPausedEntry] = []
     var upcoming: [CalendarItem] = []
+    /// A title and See All that depend on what loaded ("Because You Watched …").
+    var title: String?
+    var seeAll: BrowseSource?
+    var captions: [String: String] = [:]
     var page = 0
     var served = 0
     var hasMore = true
