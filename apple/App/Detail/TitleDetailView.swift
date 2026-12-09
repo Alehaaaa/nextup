@@ -815,8 +815,9 @@ private struct WhereToWatchSection: View {
     }
 }
 
-/// The title's scores in the user's order: a small label over each value, Rotten Tomatoes and
-/// Metacritic tinted by how good the score is.
+/// The title's scores in the user's order, each after its service's own icon (IMDb, the
+/// Tomatometer's tomato or splat, the Popcornmeter's bucket, Metacritic in its score colour, ...),
+/// all drawn the same size.
 struct RatingsRow: View {
     let ratings: [Rating]
 
@@ -828,16 +829,11 @@ struct RatingsRow: View {
     }
 
     private var chips: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 16) {
             ForEach(ratings) { rating in
-                VStack(spacing: 1) {
-                    HStack(spacing: 4) {
-                        if let tint = tint(rating) {
-                            Circle().fill(tint).frame(width: 7, height: 7)
-                        }
-                        Text(rating.display).font(.subheadline.weight(.bold)).monospacedDigit()
-                    }
-                    Text(rating.source.shortTitle).font(.caption2).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    RatingIcon(rating: rating)
+                    Text(rating.display).font(.subheadline.weight(.bold)).monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(rating.source.title): \(rating.display)")
@@ -845,16 +841,49 @@ struct RatingsRow: View {
         }
         .fixedSize()
     }
+}
 
-    private func tint(_ rating: Rating) -> Color? {
-        switch rating.source {
-        case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .metacriticUser:
-            switch rating.tier {
-            case .good: return .green
-            case .mixed: return .yellow
-            case .poor: return .red
+/// A rating service's icon at a fixed size. Scored icons follow the score, as the services do:
+/// fresh tomato or green splat, full or spilled popcorn, Metacritic green, yellow or red.
+struct RatingIcon: View {
+    let source: RatingSource
+    var tier: Rating.Tier = .good
+    var size: CGFloat = 18
+
+    init(rating: Rating, size: CGFloat = 18) {
+        source = rating.source
+        tier = rating.tier
+        self.size = size
+    }
+
+    init(source: RatingSource, size: CGFloat = 18) {
+        self.source = source
+        self.size = size
+    }
+
+    var body: some View {
+        Image(Self.asset(source, tier))
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    static func asset(_ source: RatingSource, _ tier: Rating.Tier) -> String {
+        switch source {
+        case .imdb: return "rating-imdb"
+        case .rottenTomatoes: return tier == .good ? "rating-rt-fresh" : "rating-rt-rotten"
+        case .rottenTomatoesAudience: return tier == .good ? "rating-rt-popcorn" : "rating-rt-spilled"
+        case .metacritic, .metacriticUser:
+            switch tier {
+            case .good: return "rating-metacritic-good"
+            case .mixed: return "rating-metacritic-mixed"
+            case .poor: return "rating-metacritic-poor"
             }
-        default: return nil
+        case .letterboxd: return "rating-letterboxd"
+        case .trakt: return "rating-trakt"
+        case .tmdb: return "rating-tmdb"
         }
     }
 }

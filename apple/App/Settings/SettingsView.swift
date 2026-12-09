@@ -232,9 +232,12 @@ private struct RatingsSettingsView: View {
                             if on { model.preferences.hiddenRatings.remove(source) } else { model.preferences.hiddenRatings.insert(source) }
                         }
                     )) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(source.title)
-                            Text(source.providers).font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            RatingIcon(source: source, size: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(source.title)
+                                Text(source.providers).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
