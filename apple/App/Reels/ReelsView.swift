@@ -7,6 +7,8 @@ struct Reel: Identifiable, Hashable {
     let item: MediaItem
     let clipKey: String
     let clipName: String
+    /// The title's logo artwork, shown in place of its name when there is one.
+    var logo: URL?
     var id: String { clipKey }
 }
 
@@ -33,7 +35,7 @@ final class ReelsFeed {
     func loadMore(tmdb: TMDBClient) async {
         guard !isLoading else { return }
         guard tmdb.isConfigured else {
-            message = "Reels use TMDB. Add a TMDB token in Settings."
+            message = "Clips use TMDB. Add a TMDB token in Settings."
             return
         }
         isLoading = true
@@ -73,8 +75,9 @@ final class ReelsFeed {
                     guard let id = title.tmdbID, let videos = try? await tmdb.videos(kind: title.kind, tmdbID: id),
                           let clip = Self.bestClip(videos) else { return nil }
                     var item = title
+                    async let logo = try? await tmdb.logo(kind: title.kind, tmdbID: id)
                     if item.imdbID == nil { item.imdbID = try? await tmdb.externalIMDbID(kind: title.kind, tmdbID: id) }
-                    return Reel(item: item, clipKey: clip.key, clipName: clip.name)
+                    return Reel(item: item, clipKey: clip.key, clipName: clip.name, logo: await logo ?? nil)
                 }
             }
             for await reel in group {
@@ -88,16 +91,33 @@ final class ReelsFeed {
         message = reels.isEmpty ? "No clips found right now. Pull to try again." : nil
     }
 
+    /// A scene from the title itself, else at worst its trailer or teaser. Featurettes, interviews,
+    /// premieres and behind-the-scenes pieces are never used, even when TMDB files them as clips.
     nonisolated static func bestClip(_ videos: [TMDBClient.Video]) -> TMDBClient.Video? {
-        let order = ["Clip", "Featurette", "Teaser", "Trailer"]
+        let order = ["Clip", "Trailer", "Teaser"]
         return videos
-            .filter { order.contains($0.type) && CobaltClient.isValidVideoID($0.key) }
+            .filter { $0.site == "YouTube" && order.contains($0.type) && CobaltClient.isValidVideoID($0.key) && !isTalk($0.name) }
             .sorted { a, b in
                 let ra = order.firstIndex(of: a.type) ?? 9, rb = order.firstIndex(of: b.type) ?? 9
                 if ra != rb { return ra < rb }
                 return (a.official ?? false) && !(b.official ?? false)
             }
             .first
+    }
+
+    /// Names that give away people talking about the film rather than the film.
+    nonisolated static func isTalk(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        let words = ["interview", "premiere", "red carpet", "behind the scenes", "behind-the-scenes", "bts", "featurette",
+                     "making of", "q&a", "press", "junket", "the cast", "cast of", "reflects", "talks", "discuss",
+                     "explains", "reveals", "on set", "set visit", "reaction", "react", "breakdown", "commentary",
+                     "director", "vignette", "first look", "sneak peek at", "panel", "comic-con", "comic con",
+                     "podcast", "spotlight", "a look at", "exclusive look", "conversation", "in their words",
+                     "sit down", "sits down", "chat", "recap", "review", "honest", "bloopers", "gag reel"]
+        return words.contains { word in
+            // Whole words only, so "Bts" doesn't hit "subtitles" and "react" doesn't hit "reactor".
+            lower.range(of: "\\b\(NSRegularExpression.escapedPattern(for: word))\\b", options: .regularExpression) != nil
+        }
     }
 
     /// Resolves this reel first and the next three alongside, so swiping never waits. The one on
@@ -145,35 +165,44 @@ struct ReelsView: View {
     @State private var current: String?
 
     var body: some View {
-        ScrollView(.vertical) {
-            LazyVStack(spacing: 0) {
-                ForEach(feed.reels) { reel in
-                    ReelPage(reel: reel, asset: feed.asset(for: reel), failed: feed.hasFailed(reel), isCurrent: current == reel.id,
-                             retry: { Task { await feed.retry(reel) } })
-                        .containerRelativeFrame([.horizontal, .vertical])
-                        .id(reel.id)
-                        .onAppear {
-                            if reel.id == feed.reels.suffix(4).first?.id { Task { await feed.loadMore(tmdb: model.tmdb) } }
-                        }
+        // Pages are sized to the whole screen, safe areas included, and the scroll view adds no
+        // insets of its own, so every page snaps to the same place and its controls sit where the
+        // safe area says, clear of the toolbar and the tab bar.
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let page = CGSize(width: proxy.size.width + insets.leading + insets.trailing,
+                              height: proxy.size.height + insets.top + insets.bottom)
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(feed.reels) { reel in
+                        ReelPage(reel: reel, asset: feed.asset(for: reel), failed: feed.hasFailed(reel), isCurrent: current == reel.id,
+                                 insets: insets, retry: { Task { await feed.retry(reel) } })
+                            .frame(width: page.width, height: page.height)
+                            .id(reel.id)
+                            .onAppear {
+                                if reel.id == feed.reels.suffix(4).first?.id { Task { await feed.loadMore(tmdb: model.tmdb) } }
+                            }
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .contentMargins(0, for: .scrollContent)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $current)
+            .scrollIndicators(.hidden)
+            .ignoresSafeArea()
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $current)
-        .scrollIndicators(.hidden)
-        .ignoresSafeArea()
         .background(.black)
         .overlay {
             if feed.reels.isEmpty {
                 if let message = feed.message {
-                    ContentUnavailableView("Reels", systemImage: "play.rectangle.on.rectangle", description: Text(message))
+                    ContentUnavailableView("Clips", systemImage: "play.rectangle.on.rectangle", description: Text(message))
                 } else {
                     ProgressView()
                 }
             }
         }
-        .navigationTitle("Reels")
+        .navigationTitle("Clips")
         .toolbar(removing: .title)
         .task { if feed.reels.isEmpty { await feed.loadMore(tmdb: model.tmdb) } }
         .task(id: current) {
@@ -192,7 +221,10 @@ private struct ReelPage: View {
     let asset: AVAsset?
     let failed: Bool
     let isCurrent: Bool
+    /// The screen's safe area, which the page itself extends under.
+    let insets: EdgeInsets
     let retry: () -> Void
+    @State private var ratings: [Rating] = []
     @State private var player: AVPlayer?
     @State private var paused = false
     @State private var boosted = false
@@ -243,14 +275,27 @@ private struct ReelPage: View {
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .glassEffect(.regular, in: .capsule)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 70)
+                    .padding(.top, insets.top + 12)
                     .allowsHitTesting(false)
             }
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)
             HStack(alignment: .bottom, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(reel.item.title).font(.title2.bold())
+                    if let logo = reel.logo {
+                        AsyncImage(url: logo) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: {
+                            Text(reel.item.title).font(.title2.bold())
+                        }
+                        .frame(maxWidth: 240, maxHeight: 80, alignment: .bottomLeading)
+                        .accessibilityLabel(reel.item.title)
+                    } else {
+                        Text(reel.item.title).font(.title2.bold())
+                    }
+                    if !ratings.isEmpty {
+                        RatingsRow(ratings: ratings)
+                    }
                     Text([reel.item.year.map(String.init), reel.clipName].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     if !reel.item.overview.isEmpty {
@@ -280,11 +325,14 @@ private struct ReelPage: View {
                 .controlSize(.large)
             }
             .padding(.horizontal, Theme.gutter)
-            .padding(.bottom, 110) // clear of the tab bar
+            .padding(.bottom, insets.bottom + 16) // clear of the tab bar
         }
         .clipped()
         .contextMenu { TitleContextMenu(item: reel.item) }
         .onChange(of: isCurrent, initial: true) { _, now in now ? start() : stop() }
+        .task(id: isCurrent) {
+            if isCurrent, ratings.isEmpty { ratings = await model.ratings(for: reel.item) }
+        }
         .onChange(of: asset) { _, _ in if isCurrent { start() } }
         .onDisappear { stop() }
     }

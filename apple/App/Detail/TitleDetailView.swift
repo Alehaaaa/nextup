@@ -817,7 +817,7 @@ private struct WhereToWatchSection: View {
 
 /// The title's scores in the user's order: a small label over each value, Rotten Tomatoes and
 /// Metacritic tinted by how good the score is.
-private struct RatingsRow: View {
+struct RatingsRow: View {
     let ratings: [Rating]
 
     var body: some View {
