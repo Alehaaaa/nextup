@@ -61,4 +61,26 @@ extension AppModel {
         }
         return await episodes(of: item, season: 1)?.min { $0.number < $1.number }
     }
+
+    /// Downloads one movie or episode with the best source. Returns false when nothing could be opened.
+    @discardableResult
+    func downloadAutomatically(_ target: SourceTarget) async -> Bool {
+        var target = target
+        target.intent = .download
+        guard let resolved = try? await autoResolve(target) else { return false }
+        downloads.start(url: resolved.url, item: target.item, season: target.season, episode: target.episode,
+                        episodeTitle: target.episodeTitle, filename: resolved.filename)
+        return true
+    }
+
+    /// Queues several episodes, picking sources automatically. Returns how many started.
+    func downloadEpisodes(item: MediaItem, episodes: [Episode]) async -> Int {
+        var started = 0
+        for episode in episodes where downloads.record(for: item.playbackKey(season: episode.season, episode: episode.number)) == nil {
+            let target = SourceTarget(item: item, season: episode.season, episode: episode.number,
+                                      episodeTitle: episode.title, intent: .download)
+            if await downloadAutomatically(target) { started += 1 }
+        }
+        return started
+    }
 }
