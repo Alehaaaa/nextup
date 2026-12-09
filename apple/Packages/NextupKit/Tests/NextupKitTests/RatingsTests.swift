@@ -74,4 +74,15 @@ final class RatingsTests: XCTestCase {
 private actor Counter {
     var value = 0
     func bump() { value += 1 }
+
+    func testRottenTomatoesDesignations() throws {
+        let json = #"{"ratings":[{"source":"tomatoes","value":92},{"source":"popcorn","value":95}],"keywords":[{"name":"certified-fresh"},"certified-hot"]}"#
+        let ratings = MDBListClient.parse(try JSONDecoder().decode(MDBListClient.RatingsResponse.self, from: Data(json.utf8)))
+        XCTAssertEqual(ratings.first { $0.source == .rottenTomatoes }?.certified, true)
+        XCTAssertEqual(ratings.first { $0.source == .rottenTomatoesAudience }?.certified, true)
+
+        let plain = #"{"ratings":[{"source":"tomatoes","value":92}]}"#
+        let none = MDBListClient.parse(try JSONDecoder().decode(MDBListClient.RatingsResponse.self, from: Data(plain.utf8)))
+        XCTAssertEqual(none.first?.certified, false, "a high score alone is not Certified Fresh")
+    }
 }

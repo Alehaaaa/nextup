@@ -50,14 +50,30 @@ public struct Rating: Codable, Hashable, Sendable, Identifiable {
     /// As the service writes it: "7.8", "93%", "74", "3.9".
     public var display: String
     public var votes: Int?
+    /// Rotten Tomatoes' own designation: Certified Fresh on the Tomatometer, Verified Hot on the
+    /// Popcornmeter. Only ever set from Rotten Tomatoes' data, never worked out from the score.
+    public var certified: Bool
     public var id: RatingSource { source }
 
-    public init(source: RatingSource, score: Double, display: String, votes: Int? = nil) {
+    public init(source: RatingSource, score: Double, display: String, votes: Int? = nil, certified: Bool = false) {
         self.source = source
         self.score = score
         self.display = display
         self.votes = votes
+        self.certified = certified
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        source = try c.decode(RatingSource.self, forKey: .source)
+        score = try c.decode(Double.self, forKey: .score)
+        display = try c.decode(String.self, forKey: .display)
+        votes = try c.decodeIfPresent(Int.self, forKey: .votes)
+        certified = try c.decodeIfPresent(Bool.self, forKey: .certified) ?? false
+    }
+
+    /// Fresh / Hot at 60% and up, Rotten / Stale at 59% and below (Rotten Tomatoes' rule).
+    public var isFresh: Bool { score >= 60 }
 
     /// Rotten Tomatoes and Metacritic call 60 and up good; below 40 is poor.
     public var tier: Tier { score >= 60 ? .good : score >= 40 ? .mixed : .poor }
@@ -133,7 +149,21 @@ public struct OMDbClient: Sendable {
 extension MDBListClient {
     struct RatingsResponse: Decodable {
         struct Entry: Decodable { let source: String; let value: Double?; let score: Double?; let votes: Int? }
+        /// A keyword is a plain string or an object with a `name`.
+        struct Keyword: Decodable {
+            let name: String?
+            init(from decoder: Decoder) throws {
+                if let text = try? decoder.singleValueContainer().decode(String.self) {
+                    name = text
+                } else {
+                    struct Named: Decodable { let name: String? }
+                    name = (try? Named(from: decoder))?.name
+                }
+            }
+        }
         let ratings: [Entry]?
+        /// Holds Rotten Tomatoes' designations: `certified-fresh` and `certified-hot` (Verified Hot).
+        let keywords: [Keyword]?
     }
 
     /// Every score MDBList gathers for a title (IMDb, Rotten Tomatoes both ways, Metacritic both ways,
@@ -145,13 +175,17 @@ extension MDBListClient {
     }
 
     static func parse(_ response: RatingsResponse) -> [Rating] {
-        (response.ratings ?? []).compactMap { entry in
+        let keywords = Set((response.keywords ?? []).compactMap { $0.name?.lowercased().split(separator: ".").last.map(String.init) })
+        let certifiedFresh = keywords.contains("certified-fresh"), verifiedHot = keywords.contains("certified-hot")
+        return (response.ratings ?? []).compactMap { entry in
             guard let value = entry.value, value > 0 else { return nil }
             let votes = entry.votes.flatMap { $0 > 0 ? $0 : nil }
             switch entry.source.lowercased() {
             case "imdb": return Rating(source: .imdb, score: entry.score ?? value * 10, display: OMDbClient.trim(value), votes: votes)
-            case "tomatoes": return Rating(source: .rottenTomatoes, score: value, display: "\(Int(value))%", votes: votes)
-            case "popcorn", "tomatoesaudience": return Rating(source: .rottenTomatoesAudience, score: value, display: "\(Int(value))%", votes: votes)
+            case "tomatoes": return Rating(source: .rottenTomatoes, score: value, display: "\(Int(value))%", votes: votes,
+                                           certified: certifiedFresh)
+            case "popcorn", "tomatoesaudience": return Rating(source: .rottenTomatoesAudience, score: value, display: "\(Int(value))%",
+                                                              votes: votes, certified: verifiedHot)
             case "metacritic": return Rating(source: .metacritic, score: value, display: "\(Int(value))", votes: votes)
             case "metacriticuser": return Rating(source: .metacriticUser, score: entry.score ?? value * 10, display: OMDbClient.trim(value), votes: votes)
             case "letterboxd": return Rating(source: .letterboxd, score: entry.score ?? value * 20, display: OMDbClient.trim(value), votes: votes)
