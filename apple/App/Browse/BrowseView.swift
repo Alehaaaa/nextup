@@ -100,7 +100,7 @@ struct BrowseView: View {
     private var emptyMessage: String {
         switch source {
         case .continueWatching: return "Titles you start watching show up here."
-        case .watchlist: return "Add titles to your watchlist from their page or by holding a poster."
+        case .watchlist, .allWatchlists: return "Add titles to your watchlist from their page or by holding a poster."
         case .favorites: return "Titles you mark as favorites show up here."
         case .traktWatchlist, .traktPaused, .traktCalendar: return model.trakt.isSignedIn ? "Nothing on Trakt yet." : "Sign in to Trakt in Settings."
         default:
@@ -300,6 +300,8 @@ struct BrowseView: View {
             return BrowsePage(items: model.continueWatching().map(\.item), hasMore: false)
         case .watchlist:
             return BrowsePage(items: model.watchlist, hasMore: false)
+        case .allWatchlists:
+            return BrowsePage(items: AppModel.uniqued(model.watchlist + (await model.trackerWatchlists())), hasMore: false)
         case .favorites:
             return BrowsePage(items: model.favorites, hasMore: false)
         case .traktWatchlist:

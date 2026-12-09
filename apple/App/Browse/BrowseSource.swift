@@ -20,6 +20,8 @@ enum BrowseSource: Hashable, Codable {
     case addonCatalog(addonID: String, type: String, catalogID: String)
     case continueWatching
     case watchlist
+    /// This device's watchlist plus Trakt's, Simkl's Plan to Watch and MDBList's (One Watchlist Row).
+    case allWatchlists
     case favorites
     case traktWatchlist
     case traktPaused
@@ -63,7 +65,7 @@ enum BrowseSource: Hashable, Codable {
     /// Sources that mix movies and shows, so a Type filter makes sense.
     var mixesKinds: Bool {
         switch self {
-        case .top10, .person, .continueWatching, .watchlist, .favorites, .traktWatchlist, .traktPaused,
+        case .top10, .person, .continueWatching, .watchlist, .allWatchlists, .favorites, .traktWatchlist, .traktPaused,
              .simkl, .mdblistWatchlist, .mdblist: return true
         default: return false
         }
@@ -83,7 +85,7 @@ enum BrowseSource: Hashable, Codable {
             guard let found = model.catalog(addonID: addonID, type: type, catalogID: catalogID) else { return "Catalog" }
             return found.1.name ?? found.1.id.capitalized
         case .continueWatching: return "Continue Watching"
-        case .watchlist: return "Watchlist"
+        case .watchlist, .allWatchlists: return "Watchlist"
         case .favorites: return "Favorites"
         case .traktWatchlist: return "Trakt Watchlist"
         case .traktPaused: return "Paused on Trakt"

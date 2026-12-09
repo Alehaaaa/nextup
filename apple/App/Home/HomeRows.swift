@@ -40,7 +40,7 @@ struct HomeRowSpec: Identifiable, Hashable {
         case .favorites: return .favorites
         case .traktPaused: return .traktPaused
         case .traktWatchlist: return .traktWatchlist
-        case .allWatchlists: return nil
+        case .allWatchlists: return .allWatchlists
         case .traktCalendar: return .traktCalendar
         case .addon(let addonID, let type, let catalogID): return .addonCatalog(addonID: addonID, type: type, catalogID: catalogID)
         case .tmdb(let list): return .tmdbList(list.rawValue)

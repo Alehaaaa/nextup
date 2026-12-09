@@ -69,10 +69,16 @@ extension AppModel {
     /// Trakt's watchlist, Simkl's Plan to Watch and MDBList's watchlist together, fetched at once.
     /// A tracker that fails is left out rather than emptying the row.
     func trackerWatchlists() async -> [MediaItem] {
+        let lists = await trackerWatchlistsByService()
+        return Self.uniqued(lists.trakt + lists.simkl + lists.mdblist)
+    }
+
+    /// The same three lists kept apart, for the Watchlist page's Service filter.
+    func trackerWatchlistsByService() async -> (trakt: [MediaItem], simkl: [MediaItem], mdblist: [MediaItem]) {
         async let trakt = (try? await traktWatchlistItems()) ?? []
         async let simkl = (try? await simklLibrary(.plantowatch)) ?? []
         async let mdb = (try? await mdblistWatchlist()) ?? []
-        return Self.uniqued(await trakt + simkl + mdb)
+        return (await trakt, await simkl, await mdb)
     }
 
     /// First copy of each title, matched by IMDb id, else TMDB id.

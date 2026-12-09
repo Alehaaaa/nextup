@@ -119,7 +119,11 @@ struct SectionStack: View {
                 TitleDetailView(item: item)
             }
             .navigationDestination(for: BrowseSource.self) { source in
-                BrowseView(source: source)
+                switch source {
+                case .watchlist: WatchlistView()
+                case .allWatchlists: WatchlistView(includesTrackers: true)
+                default: BrowseView(source: source)
+                }
             }
         }
     }
