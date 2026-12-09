@@ -101,7 +101,14 @@ struct SourceFilterSections: View {
             }
         }
 
-        if model.preferences.activeSourceFilterCount > 0 {
+        TagListSection(title: "Prefer Sources With",
+                       footer: "Sources whose release name has these words move up the list; more matches rank higher. Cached sources still come first when that’s on.",
+                       tags: filters.preferredTags)
+        TagListSection(title: "Hide Sources With",
+                       footer: "Sources whose release name has any of these words are hidden. Words match whole, ignoring case, so \"ita\" doesn't hide \"italian\".",
+                       tags: filters.ignoredTags, tint: .red)
+
+        if model.preferences.activeSourceFilterCount > 0 || !model.preferences.sourceFilters.preferredTags.isEmpty {
             Section {
                 Button("Reset Filters", role: .destructive) {
                     model.preferences.sourceFilters = SourceFilters()

@@ -114,13 +114,21 @@ struct Preferences: Codable, Equatable {
     /// Applies the source options: drops what should be hidden, then orders the rest.
     /// `filtered: false` keeps everything (the sources sheet's Show All) and only sorts.
     func arrange(_ streams: [StremioStream], sort: SourceSort? = nil, filtered: Bool = true) -> [StremioStream] {
-        let entries = streams.enumerated().map { (offset: $0.offset, stream: $0.element, traits: $0.element.traits) }
-        let kept = filtered ? entries.filter { allows($0.traits) } : entries
+        let preferred = sourceFilters.preferredTags
+        let ignored = sourceFilters.ignoredTags
+        let entries = streams.enumerated().map { item in
+            let text = item.element.releaseText
+            return (offset: item.offset, stream: item.element, traits: item.element.traits,
+                    ignored: SourceTags.containsAny(ignored, in: text), preference: SourceTags.count(preferred, in: text))
+        }
+        let kept = filtered ? entries.filter { allows($0.traits) && !$0.ignored } : entries
         let order = sort ?? sourceSort
         return kept.sorted { a, b in
             if cachedFirst, order != .addon, (a.traits.cache == .cached) != (b.traits.cache == .cached) {
                 return a.traits.cache == .cached
             }
+            // Sources with more of the preferred tags come first, whatever the sort.
+            if a.preference != b.preference { return a.preference > b.preference }
             switch order {
             case .addon: return a.offset < b.offset
             case .best:
@@ -164,6 +172,10 @@ struct SourceFilters: Codable, Equatable {
     var maxSizeGB: Double = 0
     /// Without it, sources that don't state a size stay when size limits are set.
     var hideUnknownSize = false
+    /// Words or tags in the release name that move a source up the list (more matches, higher).
+    var preferredTags: [String] = []
+    /// Words or tags in the release name that hide a source.
+    var ignoredTags: [String] = []
 
     struct CodecChoice: Hashable, Identifiable { let id: String; let title: String }
     static let codecChoices = [CodecChoice(id: "AVC", title: "H.264 (x264)"), CodecChoice(id: "HEVC", title: "H.265 (x265, HEVC)"),
@@ -181,6 +193,8 @@ struct SourceFilters: Codable, Equatable {
         minSizeGB = (try? c.decodeIfPresent(Double.self, forKey: .minSizeGB)) ?? d.minSizeGB
         maxSizeGB = (try? c.decodeIfPresent(Double.self, forKey: .maxSizeGB)) ?? d.maxSizeGB
         hideUnknownSize = (try? c.decodeIfPresent(Bool.self, forKey: .hideUnknownSize)) ?? d.hideUnknownSize
+        preferredTags = (try? c.decodeIfPresent([String].self, forKey: .preferredTags)) ?? d.preferredTags
+        ignoredTags = (try? c.decodeIfPresent([String].self, forKey: .ignoredTags)) ?? d.ignoredTags
     }
 
     func allows(_ t: StreamTraits) -> Bool {
@@ -201,7 +215,8 @@ struct SourceFilters: Codable, Equatable {
     }
 
     var activeCount: Int {
-        [minQuality > 0, !codecs.isEmpty, dynamicRange != .any, minSizeGB > 0 || maxSizeGB > 0].filter { $0 }.count
+        [minQuality > 0, !codecs.isEmpty, dynamicRange != .any, minSizeGB > 0 || maxSizeGB > 0, !ignoredTags.isEmpty]
+            .filter { $0 }.count
     }
 
     static func sizeLabel(_ gb: Double) -> String {

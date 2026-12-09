@@ -28,8 +28,7 @@ public struct StreamTraits: Hashable, Sendable {
 
     public init(stream: StremioStream) {
         let name = stream.name ?? ""
-        let text = [name, stream.title, stream.description, stream.behaviorHints?.filename]
-            .compactMap { $0 }.joined(separator: "\n")
+        let text = stream.releaseText
         let lower = text.lowercased()
         func has(_ pattern: String) -> Bool {
             lower.range(of: pattern, options: .regularExpression) != nil

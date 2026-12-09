@@ -202,6 +202,26 @@ final class StreamTraitsTests: XCTestCase {
     }
 }
 
+final class SourceTagsTests: XCTestCase {
+    func testParseSplitsTrimsAndDropsDuplicates() {
+        XCTAssertEqual(SourceTags.parse(" REMUX, ita ,, Remux,", existing: ["ITA"]), ["REMUX"])
+        XCTAssertEqual(SourceTags.parse("web dl"), ["web dl"])
+    }
+
+    func testMatchesWholeWordsIgnoringCaseAndSeparators() {
+        let text = "Movie.2024.2160p.WEB-DL.DDP5.1.Atmos.ITA.ENG.HEVC-GROUP\n🇮🇹 / 🇬🇧"
+        XCTAssertTrue(SourceTags.matches("web dl", in: text))
+        XCTAssertTrue(SourceTags.matches("ita", in: text))
+        XCTAssertTrue(SourceTags.matches("atmos", in: text))
+        XCTAssertTrue(SourceTags.matches("🇮🇹", in: text))
+        XCTAssertFalse(SourceTags.matches("it", in: text))
+        XCTAssertFalse(SourceTags.matches("remux", in: text))
+        XCTAssertFalse(SourceTags.matches("  ", in: text))
+        XCTAssertEqual(SourceTags.count(["ita", "eng", "remux"], in: text), 2)
+        XCTAssertTrue(SourceTags.containsAny(["remux", "hevc"], in: text))
+    }
+}
+
 final class ProviderEngineTests: XCTestCase {
     func testMiniYAMLBasics() throws {
         let yaml = """
