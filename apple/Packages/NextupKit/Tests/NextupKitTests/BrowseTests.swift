@@ -46,18 +46,26 @@ final class BrowseTests: XCTestCase {
         XCTAssertNil(request.query["with_networks"])
     }
 
-    func testMergeCreditsJoinsRolesAndSortsByPopularity() {
-        func title(_ id: Int, _ name: String, type: String = "movie") -> TMDBClient.Title {
-            TMDBClient.Title(id: id, media_type: type, title: name, name: nil, overview: nil, poster_path: nil,
-                             backdrop_path: nil, release_date: "2001-01-01", first_air_date: nil, vote_average: nil)
+    func testMergeCreditsLeadsWithMainDepartmentAndPutsAppearancesLast() {
+        func entry(_ id: Int, _ name: String, _ role: String, _ department: String, votes: Int, genres: [Int] = [],
+                   type: String = "movie") -> TMDBClient.KnownForEntry {
+            let title = TMDBClient.Title(id: id, media_type: type, title: name, name: nil, overview: nil, poster_path: nil,
+                                         backdrop_path: nil, release_date: "2001-01-01", first_air_date: nil, vote_average: nil)
+            return TMDBClient.KnownForEntry(title: title, role: role, department: department, voteCount: votes,
+                                            genreIDs: genres, popularity: Double(votes))
         }
-        let credits = TMDBClient.mergeCredits(
-            cast: [(title(1, "Small"), "Bob", 2, nil), (title(2, "Big"), "Alice", 50, nil)],
-            crew: [(title(2, "Big"), "Director", 50, nil), (title(2, "Big"), "Director", 50, nil),
-                   (title(3, "", type: "movie"), "Writer", 99, nil)]
-        )
-        XCTAssertEqual(credits.map(\.item.title), ["Big", "Small"])
-        XCTAssertEqual(credits.first?.role, "Alice, Director")
+        let credits = TMDBClient.mergeCredits([
+            entry(1, "Tonight", "Self - Guest", "Acting", votes: 9000, type: "tv"),
+            entry(2, "Talk", "Guest", "Acting", votes: 8000, genres: [10767], type: "tv"),
+            entry(3, "Small Film", "Director", "Directing", votes: 10),
+            entry(4, "Big Film", "Director", "Directing", votes: 5000),
+            entry(4, "Big Film", "Writer", "Writing", votes: 5000),
+            entry(4, "Big Film", "Director", "Directing", votes: 5000),
+            entry(5, "Produced", "Producer", "Production", votes: 7000),
+            entry(6, "", "Writer", "Writing", votes: 99),
+        ], department: "Directing")
+        XCTAssertEqual(credits.map(\.item.title), ["Big Film", "Small Film", "Produced", "Tonight", "Talk"])
+        XCTAssertEqual(credits.first?.role, "Director, Writer")
     }
 
     func testKnownForKeepsMainDepartmentAndDropsAppearances() {

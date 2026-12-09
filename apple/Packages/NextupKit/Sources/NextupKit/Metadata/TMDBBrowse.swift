@@ -185,13 +185,11 @@ extension TMDBClient {
         let raw: Raw = try await get("/person/\(id)", ["append_to_response": "combined_credits"])
         let cast = raw.combined_credits?.cast ?? []
         let crew = raw.combined_credits?.crew ?? []
-        let knownFor = Self.knownFor(
-            (cast.map { KnownForEntry(title: $0.title_, role: $0.character ?? "", department: "Acting",
-                                      voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? []) }
-             + crew.map { KnownForEntry(title: $0.title_, role: $0.job ?? "", department: $0.department ?? "",
-                                        voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? []) }),
-            department: raw.known_for_department
-        )
+        let entries = cast.map { KnownForEntry(title: $0.title_, role: $0.character ?? "", department: "Acting",
+                                               voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? [], popularity: $0.popularity ?? 0) }
+            + crew.map { KnownForEntry(title: $0.title_, role: $0.job ?? "", department: $0.department ?? "",
+                                       voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? [], popularity: $0.popularity ?? 0) }
+        let knownFor = Self.knownFor(entries, department: raw.known_for_department)
         return PersonDetail(
             ref: TMDBRef(id: raw.id, name: raw.name, imageURL: Self.image(raw.profile_path, "h632")),
             biography: raw.biography ?? "",
@@ -200,10 +198,7 @@ extension TMDBClient {
             deathday: raw.deathday.flatMap(Self.dateFormatter.date(from:)),
             placeOfBirth: raw.place_of_birth,
             imdbID: raw.imdb_id,
-            credits: Self.mergeCredits(
-                cast: (raw.combined_credits?.cast ?? []).map { ($0.title_, $0.character ?? "", $0.popularity ?? 0, $0.episode_count) },
-                crew: (raw.combined_credits?.crew ?? []).map { ($0.title_, $0.job ?? "", $0.popularity ?? 0, $0.episode_count) }
-            ),
+            credits: Self.mergeCredits(entries, department: raw.known_for_department),
             knownForCredits: knownFor
         )
     }
@@ -214,7 +209,15 @@ extension TMDBClient {
         var department: String
         var voteCount: Int
         var genreIDs: [Int]
+        var popularity: Double = 0
         var appearanceFree: Bool { genreIDs.allSatisfy { !TMDBClient.appearanceGenres.contains($0) } }
+        /// Playing themselves ("Self", "Himself", "Self - Guest"): talk shows, award shows, making-ofs.
+        var asSelf: Bool {
+            let role = self.role.lowercased().trimmingCharacters(in: .whitespaces)
+            return ["self", "himself", "herself", "themselves", "themself"].contains { role == $0 || role.hasPrefix($0 + " ") }
+        }
+        /// A guest spot rather than work: as themselves, or on a talk show, news or reality TV.
+        var isAppearance: Bool { asSelf || !appearanceFree }
     }
 
     /// TMDB's genres for talk shows, news and reality TV: guest spots there are not what anyone is known for.
@@ -224,11 +227,7 @@ extension TMDBClient {
     /// department (acting for actors, directing for directors), without talk shows, news, reality TV
     /// or appearances as themselves, the most voted first. Roles in one title are joined.
     static func knownFor(_ entries: [KnownForEntry], department: String?, limit: Int = 12) -> [PersonCredit] {
-        let selfRoles: Set<String> = ["self", "himself", "herself", "themselves", "themself"]
-        let eligible = entries.filter { entry in
-            let role = entry.role.lowercased().trimmingCharacters(in: .whitespaces)
-            return entry.appearanceFree && !selfRoles.contains(role) && !role.hasPrefix("self ") && !role.hasPrefix("self -")
-        }
+        let eligible = entries.filter { !$0.isAppearance }
         let inDepartment = eligible.filter { $0.department == department }
         let pool = inDepartment.isEmpty ? eligible : inDepartment
         var order: [String] = []
@@ -254,28 +253,42 @@ extension TMDBClient {
             .map { $0.1.credit }
     }
 
-    /// One entry per title: roles joined, talk-show cameos and untitled entries left out, most popular first.
-    static func mergeCredits(cast: [(Title, String, Double, Int?)], crew: [(Title, String, Double, Int?)]) -> [PersonCredit] {
+    /// One entry per title, roles joined, untitled entries left out. Work in the person's main
+    /// department comes first, then their other work, then guest appearances (as themselves, or on
+    /// talk shows, news and reality TV); each group most voted first, so a director's films lead
+    /// rather than the late-night shows that TMDB counts as most popular.
+    static func mergeCredits(_ entries: [KnownForEntry], department: String?) -> [PersonCredit] {
+        func rank(_ entry: KnownForEntry) -> Int {
+            if entry.isAppearance { return 2 }
+            return entry.department == department ? 0 : 1
+        }
         var order: [String] = []
-        var merged: [String: PersonCredit] = [:]
-        for (title, role, popularity, _) in cast + crew {
-            guard let item = title.item(defaultKind: nil), !item.title.isEmpty else { continue }
-            let role = role.trimmingCharacters(in: .whitespaces)
+        var merged: [String: (credit: PersonCredit, rank: Int, votes: Int)] = [:]
+        for entry in entries {
+            guard let item = entry.title.item(defaultKind: nil), !item.title.isEmpty else { continue }
+            let role = entry.role.trimmingCharacters(in: .whitespaces)
             if var existing = merged[item.id] {
-                if !role.isEmpty, !existing.role.components(separatedBy: ", ").contains(role) {
-                    existing.role = existing.role.isEmpty ? role : existing.role + ", " + role
+                if !role.isEmpty, !existing.credit.role.components(separatedBy: ", ").contains(role) {
+                    existing.credit.role = existing.credit.role.isEmpty ? role : existing.credit.role + ", " + role
                 }
-                existing.popularity = max(existing.popularity, popularity)
+                existing.credit.popularity = max(existing.credit.popularity, entry.popularity)
+                existing.rank = min(existing.rank, rank(entry))
+                existing.votes = max(existing.votes, entry.voteCount)
                 merged[item.id] = existing
             } else {
                 order.append(item.id)
-                merged[item.id] = PersonCredit(item: item, role: role, popularity: popularity)
+                merged[item.id] = (PersonCredit(item: item, role: role, popularity: entry.popularity), rank(entry), entry.voteCount)
             }
         }
-        let credits = order.compactMap { merged[$0] }
-        return credits.enumerated()
-            .sorted { $0.element.popularity != $1.element.popularity ? $0.element.popularity > $1.element.popularity : $0.offset < $1.offset }
-            .map(\.element)
+        return order.enumerated()
+            .compactMap { offset, id in merged[id].map { (offset, $0) } }
+            .sorted { a, b in
+                if a.1.rank != b.1.rank { return a.1.rank < b.1.rank }
+                if a.1.votes != b.1.votes { return a.1.votes > b.1.votes }
+                if a.1.credit.popularity != b.1.credit.popularity { return a.1.credit.popularity > b.1.credit.popularity }
+                return a.0 < b.0
+            }
+            .map { $0.1.credit }
     }
 
     public func collection(id: Int) async throws -> CollectionDetail {
