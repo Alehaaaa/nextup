@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/18c94485c95e1cfc606be588ef9b8dbbc86067c2/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/cbbc16459b9ef1e847582f872db304747b6d9433/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/18c94485c95e1cfc606be588ef9b8dbbc86067c2/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/cbbc16459b9ef1e847582f872db304747b6d9433/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.106",
+          "buildVersion": "202612091232",
+          "date": "2026-12-09T12:39:40Z",
+          "localizedDescription": "What's new:\n• Cleanup: AppModel's sources, resolving and episodes in their own extensions; Clips split into feed, page and view (cbbc1645)\n• Cleanup: Settings pages in their own files; one API key section; one poster grid (0f754dcc)\n• Cleanup: split the title page into blocks; one helper for episode codes and playback keys (61b68988)\n• Updates: check the Nextup Swift source on launch, alert with what's new, Check for Updates in Settings → About (09db056c)\n• Search: What Should I Watch as a ranked poster row (618cfcd1)\n• Person credits: main work first, guest appearances last (c06a6893)\n• Watchlist: open the Home row as its own page with filters, sort and reorder (5bec6b19)\n• Title page: tapping Downloaded offers to delete the file, with confirmation (67475d83)\n• Search: browse page with popular people and genre tiles (05e10975)\n• Person page: Known For row; Search: people results (9dcb67e0)\n\nBuild 202612091232 from swift@cbbc164\nhttps://github.com/Alehaaaa/nextup/compare/18c9448...cbbc164",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-106-cbbc164/nextup-native-ios-106-cbbc164.ipa",
+          "size": 17455180,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.96",
           "buildVersion": "202612091131",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Release source: list versions highest first, so a run that finishes late can't push an older build to the top (4710a288)\n\nBuild 202612030750 from swift@4710a28\nhttps://github.com/Alehaaaa/nextup/compare/664831b...4710a28",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-73-4710a28/nextup-native-ios-73-4710a28.ipa",
           "size": 16574319,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.72",
-          "buildVersion": "202612030754",
-          "date": "2026-12-03T07:58:10Z",
-          "localizedDescription": "What's new:\n• Player: when the picture stops while the sound plays (black screen), step down to a fresh hardware decoder, then software; log mpv warnings and each video's format, colour and decoder\n\nBuild 202612030754 from swift@664831b\nhttps://github.com/Alehaaaa/nextup/compare/4710a28...664831b",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-72-664831b/nextup-native-ios-72-664831b.ipa",
-          "size": 16576436,
           "minOSVersion": "26.0"
         }
       ],
