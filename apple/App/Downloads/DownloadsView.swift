@@ -10,10 +10,6 @@ struct DownloadsView: View {
     @AppStorage("nextup.downloads.type") private var kindFilter: KindFilter = .all
     @AppStorage("nextup.downloads.status") private var status: DownloadStatusFilter = .all
 
-    private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: Theme.railPosterWidth, maximum: Theme.railPosterWidth + 40), spacing: 16)]
-    }
-
     var body: some View {
         let groups = DownloadGroup.make(from: model.downloads.records)
             .filter { kindFilter.includes($0.item.kind) && status.includes($0) }
@@ -25,7 +21,7 @@ struct DownloadsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 40)
                 } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
+                    LazyVGrid(columns: Theme.posterGrid, alignment: .leading, spacing: 22) {
                         ForEach(groups) { group in
                             card(group)
                         }

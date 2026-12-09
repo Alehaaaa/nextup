@@ -19,8 +19,6 @@ struct SearchView: View {
     @State private var torrents: [TorrentResult] = []
     @State private var torrentNote: String?
 
-    private var columns: [GridItem] { [GridItem(.adaptive(minimum: Theme.railPosterWidth, maximum: Theme.railPosterWidth + 40), spacing: 16)] }
-
     var body: some View {
         Group {
             if scope == .torrents {
@@ -64,7 +62,7 @@ struct SearchView: View {
             } else {
                 if !matchingGenres.isEmpty { genreRow }
                 if !people.isEmpty { peopleRow(title: "People", people: people) }
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+                LazyVGrid(columns: Theme.posterGrid, alignment: .leading, spacing: 20) {
                     ForEach(results) { item in
                         NavigationLink(value: item) {
                             PosterCard(item: item, width: Theme.railPosterWidth,

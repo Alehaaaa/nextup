@@ -39,10 +39,6 @@ struct BrowseView: View {
         _discover = State(initialValue: source.initialDiscoverFilter)
     }
 
-    private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: Theme.railPosterWidth, maximum: Theme.railPosterWidth + 40), spacing: 16)]
-    }
-
     private var displayed: [MediaItem] {
         guard source.sortsLocally else { return items }
         return sort.apply(items.filter { kindFilter.includes($0.kind) })
@@ -62,7 +58,7 @@ struct BrowseView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 40)
                 }
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
+                LazyVGrid(columns: Theme.posterGrid, alignment: .leading, spacing: 22) {
                     ForEach(shown) { item in
                         NavigationLink(value: item) { PosterCard(item: item, caption: caption(for: item)) }
                             .buttonStyle(.plain)
@@ -114,8 +110,7 @@ struct BrowseView: View {
         if let role = roles[item.id], !role.isEmpty {
             return [item.year.map(String.init), role].compactMap { $0 }.joined(separator: " · ")
         }
-        return [item.year.map(String.init), item.rating.map { String(format: "★ %.1f", $0) }]
-            .compactMap { $0 }.joined(separator: " · ")
+        return Format.yearAndRating(item)
     }
 
     // MARK: Filters

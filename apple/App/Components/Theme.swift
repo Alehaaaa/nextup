@@ -1,4 +1,5 @@
 import SwiftUI
+import NextupKit
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -39,6 +40,11 @@ enum Theme {
         #else
         return UIDevice.current.userInterfaceIdiom == .pad ? 300 : 260
         #endif
+    }
+
+    /// Columns for full-page poster grids (See All, Search, Watchlist, Downloads).
+    @MainActor static var posterGrid: [GridItem] {
+        [GridItem(.adaptive(minimum: railPosterWidth, maximum: railPosterWidth + 40), spacing: 16)]
     }
 
     @MainActor static var railPosterWidth: CGFloat {
@@ -98,6 +104,12 @@ enum Format {
     static func bytes(_ value: Int64?) -> String? {
         guard let value, value > 0 else { return nil }
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+    }
+
+    /// "2024 · ★ 7.4", the caption under a poster.
+    static func yearAndRating(_ item: MediaItem) -> String {
+        [item.year.map(String.init), item.rating.map { String(format: "★ %.1f", $0) }]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     static func runtime(_ minutes: Int?) -> String? {
