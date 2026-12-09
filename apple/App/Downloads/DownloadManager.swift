@@ -21,21 +21,18 @@ struct DownloadRecord: Codable, Identifiable, Hashable {
     var taskID: Int?
 
     /// Same key as playback, so resume positions are shared with streaming.
-    var id: String {
-        guard let season, let episode else { return item.id }
-        return "\(item.id):\(season):\(episode)"
-    }
+    var id: String { item.playbackKey(season: season, episode: episode) }
 
     var fraction: Double { totalBytes > 0 ? Double(receivedBytes) / Double(totalBytes) : 0 }
 
     var episodeCode: String? {
         guard let season, let episode else { return nil }
-        return String(format: "S%02dE%02d", season, episode)
+        return Episode.formatCode(season: season, episode: episode)
     }
 
     var displayTitle: String {
         guard let season, let episode else { return item.title }
-        return String(format: "S%02dE%02d", season, episode) + (episodeTitle.map { " · \($0)" } ?? "")
+        return Episode.formatLine(season: season, episode: episode, title: episodeTitle)
     }
 }
 
@@ -250,7 +247,7 @@ final class DownloadManager {
     static func safeFilename(for item: MediaItem, season: Int?, episode: Int?, original: String) -> String {
         let ext = (original as NSString).pathExtension.isEmpty ? "mp4" : (original as NSString).pathExtension
         var base = item.title
-        if let season, let episode { base += String(format: " S%02dE%02d", season, episode) }
+        if let season, let episode { base += " " + Episode.formatCode(season: season, episode: episode) }
         let cleaned = base.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: " ")
         return "\(cleaned).\(ext)"
     }

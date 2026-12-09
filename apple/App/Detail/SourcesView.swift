@@ -65,7 +65,7 @@ struct SourcesView: View {
     private var title: String {
         let base: String
         if let s = target.season, let e = target.episode {
-            base = String(format: "%@ · S%02dE%02d", target.item.title, s, e)
+            base = "\(target.item.title) · " + Episode.formatCode(season: s, episode: e)
         } else {
             base = target.item.title
         }

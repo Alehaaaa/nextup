@@ -23,10 +23,7 @@ public struct WatchProgress: Codable, Hashable, Sendable, Identifiable {
 
     /// One entry per title: the latest episode of a show replaces earlier ones.
     public var id: String { item.id }
-    public var playbackKey: String {
-        guard let season, let episode else { return item.id }
-        return "\(item.id):\(season):\(episode)"
-    }
+    public var playbackKey: String { item.playbackKey(season: season, episode: episode) }
 
     public var fraction: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
     /// Matches the Flutter app: past 90% counts as finished.

@@ -161,7 +161,7 @@ struct DownloadEpisodeTitle: View {
     var body: some View {
         if let season = record.season, let episode = record.episode, let title = record.episodeTitle, !title.isEmpty {
             HStack(spacing: 0) {
-                Text(String(format: "S%02dE%02d · ", season, episode))
+                Text(Episode.formatCode(season: season, episode: episode) + " · ")
                 Text(title).spoilerBlur(model.hidesSpoilers(record.item, season: season, episode: episode))
             }
         } else {

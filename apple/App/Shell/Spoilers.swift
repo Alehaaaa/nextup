@@ -14,7 +14,7 @@ extension AppModel {
     func hidesSpoilers(_ item: MediaItem, season: Int?, episode: Int?) -> Bool {
         guard preferences.hideSpoilers, let season, let episode else { return false }
         if isEpisodeWatched(item, season: season, episode: episode) { return false }
-        return progress.position(for: "\(item.id):\(season):\(episode)") == nil
+        return progress.position(for: item.playbackKey(season: season, episode: episode)) == nil
     }
 }
 

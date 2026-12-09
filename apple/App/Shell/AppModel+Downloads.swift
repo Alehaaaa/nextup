@@ -48,7 +48,7 @@ extension AppModel {
             upcoming.append(episode)
             next = await nextEpisode(after: item, season: episode.season, episode: episode.number)
         }
-        let missing = upcoming.filter { downloads.record(for: "\(item.id):\($0.season):\($0.number)") == nil }
+        let missing = upcoming.filter { downloads.record(for: item.playbackKey(season: $0.season, episode: $0.number)) == nil }
         guard !missing.isEmpty else { return }
         let started = await downloadEpisodes(item: item, episodes: missing)
         Log.info("Auto-download \(item.title): queued \(started) of \(missing.count) episodes", "downloads")

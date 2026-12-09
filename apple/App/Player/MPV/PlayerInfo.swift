@@ -21,7 +21,7 @@ struct PlayerInfo: Equatable {
         rating = request.item.rating
         date = request.item.year.map(String.init)
         if let season = request.season, let episode = request.episode {
-            episodeLine = String(format: "S%02dE%02d", season, episode) + (request.episodeTitle.map { " · \($0)" } ?? "")
+            episodeLine = Episode.formatLine(season: season, episode: episode, title: request.episodeTitle)
         }
     }
 

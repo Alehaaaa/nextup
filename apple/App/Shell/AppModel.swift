@@ -200,7 +200,7 @@ final class AppModel {
         let addonsCopy = addons
         let client = addonClient
         var keyword = item.title
-        if let s = target.season, let e = target.episode { keyword += String(format: " S%02dE%02d", s, e) }
+        if let s = target.season, let e = target.episode { keyword += " " + Episode.formatCode(season: s, episode: e) }
         else if let year = item.year { keyword += " \(year)" }
         let query = TorrentQuery(imdbID: item.imdbID, keyword: keyword, isSeries: item.kind == .series,
                                  season: target.season, episode: target.episode)
@@ -360,7 +360,7 @@ final class AppModel {
     /// Queues several episodes, picking sources automatically. Returns how many started.
     func downloadEpisodes(item: MediaItem, episodes: [Episode]) async -> Int {
         var started = 0
-        for episode in episodes where downloads.record(for: "\(item.id):\(episode.season):\(episode.number)") == nil {
+        for episode in episodes where downloads.record(for: item.playbackKey(season: episode.season, episode: episode.number)) == nil {
             let target = SourceTarget(item: item, season: episode.season, episode: episode.number,
                                       episodeTitle: episode.title, intent: .download)
             if await downloadAutomatically(target) { started += 1 }
@@ -406,7 +406,7 @@ final class AppModel {
 
     /// A ready-to-play request for an episode: the downloaded file if there is one, else a source picked automatically.
     func playbackRequest(for item: MediaItem, episode: Episode) async throws -> PlaybackRequest {
-        let key = "\(item.id):\(episode.season):\(episode.number)"
+        let key = item.playbackKey(season: episode.season, episode: episode.number)
         if let local = downloads.localURL(for: key) {
             return PlaybackRequest(url: local, item: item, season: episode.season, episode: episode.number,
                                    episodeTitle: episode.title, sourceLabel: "Downloaded")
@@ -459,12 +459,8 @@ struct PlaybackRequest: Codable, Hashable, Identifiable {
 
     var displayTitle: String {
         guard let season, let episode else { return item.title }
-        let code = String(format: "S%02dE%02d", season, episode)
-        return "\(item.title) · \(code)" + (episodeTitle.map { " · \($0)" } ?? "")
+        return "\(item.title) · " + Episode.formatLine(season: season, episode: episode, title: episodeTitle)
     }
 
-    var playbackKey: String {
-        guard let season, let episode else { return item.id }
-        return "\(item.id):\(season):\(episode)"
-    }
+    var playbackKey: String { item.playbackKey(season: season, episode: episode) }
 }

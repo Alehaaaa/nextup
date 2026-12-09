@@ -14,7 +14,7 @@ struct TraktPausedEntry: Identifiable, Hashable {
     var caption: String {
         var parts: [String] = []
         if let season, let episode {
-            parts.append(String(format: "S%02dE%02d", season, episode) + (episodeTitle.map { " · \($0)" } ?? ""))
+            parts.append(Episode.formatLine(season: season, episode: episode, title: episodeTitle))
         }
         parts.append("\(Int(progress * 100))% watched")
         return parts.joined(separator: " · ")
@@ -28,10 +28,10 @@ struct CalendarItem: Identifiable, Hashable {
     var episode: Int
     var episodeTitle: String?
     var airDate: Date?
-    var id: String { "\(item.id):\(season):\(episode)" }
+    var id: String { item.playbackKey(season: season, episode: episode) }
 
     var caption: String {
-        var parts = [String(format: "S%02dE%02d", season, episode)]
+        var parts = [Episode.formatCode(season: season, episode: episode)]
         if let airDate {
             let calendar = Calendar.current
             if calendar.isDateInToday(airDate) { parts.append("Today") }

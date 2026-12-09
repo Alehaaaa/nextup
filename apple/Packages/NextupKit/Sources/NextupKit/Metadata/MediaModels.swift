@@ -42,6 +42,13 @@ public struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         if let tmdbID { return "\(kind.rawValue):tmdb:\(tmdbID)" }
         return "\(kind.rawValue):title:\(title.lowercased()):\(year ?? 0)"
     }
+
+    /// The key progress, downloads and spoilers share: the title's id, plus ":season:episode"
+    /// for an episode.
+    public func playbackKey(season: Int?, episode: Int?) -> String {
+        guard let season, let episode else { return id }
+        return "\(id):\(season):\(episode)"
+    }
 }
 
 public struct Episode: Identifiable, Hashable, Codable, Sendable {
@@ -65,7 +72,17 @@ public struct Episode: Identifiable, Hashable, Codable, Sendable {
     }
 
     public var id: String { "S\(season)E\(number)" }
-    public var code: String { String(format: "S%02dE%02d", season, number) }
+    public var code: String { Episode.formatCode(season: season, episode: number) }
+
+    /// "S01E02".
+    public static func formatCode(season: Int, episode: Int) -> String {
+        String(format: "S%02dE%02d", season, episode)
+    }
+
+    /// "S01E02 · Title", or just the code without a title.
+    public static func formatLine(season: Int, episode: Int, title: String?) -> String {
+        formatCode(season: season, episode: episode) + (title.map { " · \($0)" } ?? "")
+    }
 }
 
 public struct SeasonSummary: Identifiable, Hashable, Codable, Sendable {
