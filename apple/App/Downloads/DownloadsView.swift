@@ -214,10 +214,12 @@ struct DownloadGroup: Identifiable {
 struct AutoDownloadPicker: View {
     @Environment(AppModel.self) private var model
     let item: MediaItem
+    /// The counts straight in the menu it sits in, instead of an "Auto-Download" submenu.
+    var inline = false
     static let counts = [0, 1, 2, 3, 5, 10]
 
     var body: some View {
-        Picker(selection: Binding(get: { model.downloads.autoDownloadCount(for: item.id) },
+        let picker = Picker(selection: Binding(get: { model.downloads.autoDownloadCount(for: item.id) },
                                   set: { model.setAutoDownload(item, count: $0) })) {
             ForEach(Self.counts, id: \.self) { count in
                 Text(Self.title(count)).tag(count)
@@ -225,7 +227,11 @@ struct AutoDownloadPicker: View {
         } label: {
             Label("Auto-Download", systemImage: "arrow.down.circle.dotted")
         }
-        .pickerStyle(.menu)
+        if inline {
+            picker.pickerStyle(.inline)
+        } else {
+            picker.pickerStyle(.menu)
+        }
     }
 
     static func title(_ count: Int) -> String {

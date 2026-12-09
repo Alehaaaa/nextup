@@ -45,7 +45,7 @@ extension TitleDetailView {
                     Text("Downloaded").font(.headline)
                     Spacer()
                     Menu {
-                        AutoDownloadPicker(item: item)
+                        AutoDownloadPicker(item: item, inline: true)
                     } label: {
                         Text(keep > 0 ? "Auto: \(AutoDownloadPicker.title(keep))" : "Auto-Download Off")
                             .font(.subheadline)
