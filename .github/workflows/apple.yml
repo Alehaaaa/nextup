@@ -43,7 +43,15 @@ jobs:
 
     - name: Test NextupKit
       working-directory: apple/Packages/NextupKit
-      run: swift test
+      # The token lets LiveTMDBTests check people pages against real TMDB data.
+      env:
+        TMDB_READ_ACCESS_TOKEN: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
+      run: |
+        set +e -o pipefail
+        swift test 2>&1 | tee test.log
+        status=$?
+        echo "--- Live TMDB checks"; grep -h "LIVE-" test.log
+        exit $status
 
     - name: Generate Xcode project
       run: |

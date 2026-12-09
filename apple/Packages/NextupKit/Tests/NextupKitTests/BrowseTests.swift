@@ -68,27 +68,48 @@ final class BrowseTests: XCTestCase {
         XCTAssertEqual(credits.first?.role, "Director, Writer")
     }
 
-    func testKnownForKeepsMainDepartmentAndDropsAppearances() {
-        func entry(_ id: Int, _ name: String, _ role: String, _ department: String, votes: Int, genres: [Int] = [],
-                   type: String = "movie") -> TMDBClient.KnownForEntry {
-            let title = TMDBClient.Title(id: id, media_type: type, title: name, name: nil, overview: nil, poster_path: nil,
-                                         backdrop_path: nil, release_date: "2001-01-01", first_air_date: nil, vote_average: nil)
-            return TMDBClient.KnownForEntry(title: title, role: role, department: department, voteCount: votes, genreIDs: genres)
-        }
-        let known = TMDBClient.knownFor([
-            entry(1, "Small", "Bob", "Acting", votes: 10),
-            entry(2, "Big", "Alice", "Acting", votes: 5000),
-            entry(3, "Late Show", "Himself", "Acting", votes: 9000, type: "tv"),
-            entry(4, "Talk", "Guest", "Acting", votes: 8000, genres: [10767], type: "tv"),
-            entry(5, "Directed", "Director", "Directing", votes: 99999),
-            entry(2, "Big", "Alice (voice)", "Acting", votes: 5000),
-        ], department: "Acting")
-        XCTAssertEqual(known.map(\.item.title), ["Big", "Small"])
-        XCTAssertEqual(known.first?.role, "Alice, Alice (voice)")
+    private func credit(_ id: Int, _ name: String, _ role: String, _ department: String = "Acting", votes: Int,
+                        genres: [Int] = [], tv: Bool = false, episodes: Int? = nil, order: Int? = nil,
+                        cast: Bool = false) -> TMDBClient.KnownForEntry {
+        let title = TMDBClient.Title(id: id, media_type: tv ? "tv" : "movie", title: tv ? nil : name, name: tv ? name : nil,
+                                     overview: nil, poster_path: nil, backdrop_path: nil,
+                                     release_date: tv ? nil : "2001-01-01", first_air_date: tv ? "2001-01-01" : nil, vote_average: nil)
+        return TMDBClient.KnownForEntry(title: title, role: role, department: department, voteCount: votes, genreIDs: genres,
+                                        popularity: Double(votes), episodeCount: episodes, order: order, isCast: cast)
+    }
 
-        let director = TMDBClient.knownFor([entry(5, "Directed", "Director", "Directing", votes: 1),
-                                            entry(6, "Cameo", "Waiter", "Acting", votes: 100)], department: "Directing")
-        XCTAssertEqual(director.map(\.item.title), ["Directed"])
+    /// Nathan Fielder: famous for the shows he made and stars in, not his one-off voice and bit parts.
+    func testKnownForNathanFielder() {
+        let entries: [TMDBClient.KnownForEntry] = [
+            credit(60625, "Rick and Morty", "Kyle (voice)", votes: 10000, tv: true, episodes: 1, cast: true),
+            credit(456, "The Simpsons", "Doug Blattner (voice)", votes: 9000, tv: true, episodes: 1, cast: true),
+            credit(371638, "The Disaster Artist", "Kyle Vogt / 'Peter'", votes: 5000, order: 14, cast: true),
+            credit(32726, "Bob's Burgers", "Kevin (voice)", votes: 2000, tv: true, episodes: 3, cast: true),
+            credit(59941, "The Tonight Show Starring Jimmy Fallon", "Self - Guest", votes: 1500, genres: [10767], tv: true, episodes: 2, cast: true),
+            credit(47236, "Nathan for You", "Self", votes: 300, genres: [35, 10764], tv: true, episodes: 32, cast: true),
+            credit(47236, "Nathan for You", "Creator", "Creator", votes: 300, genres: [35, 10764], tv: true),
+            credit(47236, "Nathan for You", "Executive Producer", "Production", votes: 300, genres: [35, 10764], tv: true, episodes: 32),
+            credit(118556, "The Rehearsal", "Self", votes: 250, genres: [35, 10764], tv: true, episodes: 12, cast: true),
+            credit(118556, "The Rehearsal", "Creator", "Creator", votes: 250, genres: [35, 10764], tv: true),
+            credit(155537, "The Curse", "Asher Siegel", votes: 200, genres: [35, 18], tv: true, episodes: 10, cast: true),
+            credit(155537, "The Curse", "Creator", "Creator", votes: 200, genres: [35, 18], tv: true),
+            credit(89393, "How To with John Wilson", "Executive Producer", "Production", votes: 150, tv: true, episodes: 18),
+            credit(1, "Some Film", "Director", "Directing", votes: 20),
+        ]
+        let known = TMDBClient.knownFor(entries, department: "Acting", famous: [47236, 155537, 118556])
+        XCTAssertEqual(known.map(\.item.title), ["Nathan for You", "The Curse", "The Rehearsal", "Some Film", "How To with John Wilson"])
+        XCTAssertEqual(known.first?.role, "Self, Creator, Executive Producer")
+    }
+
+    func testKnownForLeadsWithAuthoredWorkAndLeadRoles() {
+        let known = TMDBClient.knownFor([
+            credit(1, "Blockbuster", "Henchman", votes: 30000, order: 12, cast: true),
+            credit(2, "Lead Film", "Hero", votes: 4000, order: 0, cast: true),
+            credit(3, "Supporting Film", "Friend", votes: 9000, order: 4, cast: true),
+            credit(4, "Late Show", "Self - Host", votes: 800, genres: [10767], tv: true, episodes: 900, cast: true),
+            credit(5, "One Episode", "Director", "Directing", votes: 9999, tv: true, episodes: 1),
+        ], department: "Acting")
+        XCTAssertEqual(known.map(\.item.title), ["Lead Film", "Late Show", "Supporting Film"])
     }
 
     func testHomeArrangement() {

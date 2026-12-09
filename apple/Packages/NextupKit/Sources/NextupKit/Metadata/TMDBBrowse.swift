@@ -160,6 +160,7 @@ extension TMDBClient {
             let job: String?
             let department: String?
             let episode_count: Int?
+            let order: Int?
             let vote_count: Int?
             let genre_ids: [Int]?
 
@@ -186,10 +187,13 @@ extension TMDBClient {
         let cast = raw.combined_credits?.cast ?? []
         let crew = raw.combined_credits?.crew ?? []
         let entries = cast.map { KnownForEntry(title: $0.title_, role: $0.character ?? "", department: "Acting",
-                                               voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? [], popularity: $0.popularity ?? 0) }
+                                               voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? [], popularity: $0.popularity ?? 0,
+                                               episodeCount: $0.episode_count, order: $0.order, isCast: true) }
             + crew.map { KnownForEntry(title: $0.title_, role: $0.job ?? "", department: $0.department ?? "",
-                                       voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? [], popularity: $0.popularity ?? 0) }
-        let knownFor = Self.knownFor(entries, department: raw.known_for_department)
+                                       voteCount: $0.vote_count ?? 0, genreIDs: $0.genre_ids ?? [], popularity: $0.popularity ?? 0,
+                                       episodeCount: $0.episode_count) }
+        let famous = (try? await tmdbKnownFor(personID: raw.id, name: raw.name)) ?? []
+        let knownFor = Self.knownFor(entries, department: raw.known_for_department, famous: famous)
         return PersonDetail(
             ref: TMDBRef(id: raw.id, name: raw.name, imageURL: Self.image(raw.profile_path, "h632")),
             biography: raw.biography ?? "",
@@ -210,6 +214,10 @@ extension TMDBClient {
         var voteCount: Int
         var genreIDs: [Int]
         var popularity: Double = 0
+        var episodeCount: Int? = nil
+        /// Billing position in a film's cast (0 is the lead).
+        var order: Int? = nil
+        var isCast = false
         var appearanceFree: Bool { genreIDs.allSatisfy { !TMDBClient.appearanceGenres.contains($0) } }
         /// Playing themselves ("Self", "Himself", "Self - Guest"): talk shows, award shows, making-ofs.
         var asSelf: Bool {
@@ -223,34 +231,79 @@ extension TMDBClient {
     /// TMDB's genres for talk shows, news and reality TV: guest spots there are not what anyone is known for.
     static let appearanceGenres: Set<Int> = [10763, 10764, 10767]
 
-    /// The titles someone is best known for, like TMDB's own Known For: work in their main
-    /// department (acting for actors, directing for directors), without talk shows, news, reality TV
-    /// or appearances as themselves, the most voted first. Roles in one title are joined.
-    static func knownFor(_ entries: [KnownForEntry], department: String?, limit: Int = 12) -> [PersonCredit] {
-        let eligible = entries.filter { !$0.isAppearance }
-        let inDepartment = eligible.filter { $0.department == department }
-        let pool = inDepartment.isEmpty ? eligible : inDepartment
+    /// Jobs that make a title someone's own work.
+    static let authorJobs: Set<String> = ["Creator", "Director", "Screenplay", "Writer", "Story", "Novel", "Original Story",
+                                          "Author", "Characters", "Teleplay", "Comic Book", "Book"]
+
+    /// How tightly a credit ties the person to the title: 0 for their own work (created, directed or
+    /// wrote it, a film lead, a series regular or a show's host), 1 for a big part (supporting film
+    /// role, recurring on a show, running a show as its executive producer), nil for passing through
+    /// (one-off voice roles, minor parts, guest spots).
+    static func centrality(_ entry: KnownForEntry) -> Int? {
+        let isTV = entry.title.media_type == "tv"
+        let episodes = entry.episodeCount ?? 0
+        if entry.isCast {
+            if entry.asSelf || !entry.appearanceFree {
+                // The host or star of their own show counts; guests drop out. Talk shows and news
+                // need many more episodes, since frequent guests come back a few times.
+                guard isTV else { return nil }
+                let talk = entry.genreIDs.contains(10767) || entry.genreIDs.contains(10763)
+                return episodes >= (talk ? 20 : 8) ? 0 : nil
+            }
+            if isTV { return episodes >= 8 ? 0 : episodes >= 5 ? 1 : nil }
+            guard let order = entry.order else { return nil }
+            return order <= 2 ? 0 : order <= 5 ? 1 : nil
+        }
+        let job = entry.role
+        if job == "Creator" { return 0 }
+        if authorJobs.contains(job) { return !isTV || episodes >= 3 ? 0 : nil }
+        if job == "Executive Producer" || job == "Producer" || job == "Showrunner" {
+            return isTV ? (episodes >= 6 ? 1 : nil) : (entry.department == "Production" ? 1 : nil)
+        }
+        return nil
+    }
+
+    /// The titles people think of for someone: only work tightly tied to them (`centrality`), their
+    /// own work and lead roles first; within that, the titles TMDB itself lists them as known for
+    /// (`famous`), then the most voted. Roles in one title are joined.
+    static func knownFor(_ entries: [KnownForEntry], department: String?, famous: [Int] = [], limit: Int = 12) -> [PersonCredit] {
         var order: [String] = []
-        var merged: [String: (credit: PersonCredit, votes: Int)] = [:]
-        for entry in pool {
-            guard let item = entry.title.item(defaultKind: nil), !item.title.isEmpty else { continue }
+        var merged: [String: (credit: PersonCredit, tier: Int, votes: Int, famous: Int)] = [:]
+        for entry in entries {
+            guard let tier = centrality(entry),
+                  let item = entry.title.item(defaultKind: nil), !item.title.isEmpty else { continue }
             let role = entry.role.trimmingCharacters(in: .whitespaces)
+            let fame = famous.firstIndex(of: entry.title.id) ?? Int.max
             if var existing = merged[item.id] {
                 if !role.isEmpty, !existing.credit.role.components(separatedBy: ", ").contains(role) {
                     existing.credit.role = existing.credit.role.isEmpty ? role : existing.credit.role + ", " + role
                 }
+                existing.tier = min(existing.tier, tier)
                 existing.votes = max(existing.votes, entry.voteCount)
                 merged[item.id] = existing
             } else {
                 order.append(item.id)
-                merged[item.id] = (PersonCredit(item: item, role: role, popularity: Double(entry.voteCount)), entry.voteCount)
+                merged[item.id] = (PersonCredit(item: item, role: role, popularity: Double(entry.voteCount)), tier, entry.voteCount, fame)
             }
         }
         return order.enumerated()
             .compactMap { offset, id in merged[id].map { (offset, $0) } }
-            .sorted { $0.1.votes != $1.1.votes ? $0.1.votes > $1.1.votes : $0.0 < $1.0 }
+            .sorted { a, b in
+                if a.1.tier != b.1.tier { return a.1.tier < b.1.tier }
+                if a.1.famous != b.1.famous { return a.1.famous < b.1.famous }
+                if a.1.votes != b.1.votes { return a.1.votes > b.1.votes }
+                return a.0 < b.0
+            }
             .prefix(limit)
             .map { $0.1.credit }
+    }
+
+    /// The ids of the titles TMDB shows under a person's name in its own search ("Known for"),
+    /// which follow what people watch them in.
+    func tmdbKnownFor(personID: Int, name: String) async throws -> [Int] {
+        struct Hit: Decodable { struct Known: Decodable { let id: Int }; let id: Int; let known_for: [Known]? }
+        let response: Page<Hit> = try await get("/search/person", ["query": name, "include_adult": "false"], cacheFor: 86_400)
+        return response.results.first { $0.id == personID }?.known_for?.map(\.id) ?? []
     }
 
     /// One entry per title, roles joined, untitled entries left out. Work in the person's main
