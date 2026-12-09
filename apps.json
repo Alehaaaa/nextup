@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/8eed2bbeec32bfcb4b1696560e7bbe7f43027703/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/5c11216f2078c74c5bc90db84f90765ff85bb6e4/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/8eed2bbeec32bfcb4b1696560e7bbe7f43027703/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/5c11216f2078c74c5bc90db84f90765ff85bb6e4/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.94",
+          "buildVersion": "202612091123",
+          "date": "2026-12-09T11:27:59Z",
+          "localizedDescription": "What's new:\n• Clips: swipes always finish snapping; ratings preload with a reserved row (5c11216f)\n\nBuild 202612091123 from swift@5c11216\nhttps://github.com/Alehaaaa/nextup/compare/8eed2bb...5c11216",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-94-5c11216/nextup-native-ios-94-5c11216.ipa",
+          "size": 17322514,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.92",
           "buildVersion": "202612091108",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Player: when the picture stops while the sound plays (black screen), step down to a fresh hardware decoder, then software; log mpv warnings and each video's format, colour and decoder (664831be)\n\nBuild 202612030748 from swift@664831b\nhttps://github.com/Alehaaaa/nextup/compare/e1fcee1...664831b",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-71-664831b/nextup-native-ios-71-664831b.ipa",
           "size": 16827809,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.70",
-          "buildVersion": "202612022350",
-          "date": "2026-12-02T23:54:32Z",
-          "localizedDescription": "What's new:\n• Player: picture sized to the video and animated with rotation, paused frames redrawn after a turn, pinch or menu to zoom to fill; larger iOS 27-style transport and one size for every top-bar button (e1fcee1c)\n\nBuild 202612022350 from swift@e1fcee1\nhttps://github.com/Alehaaaa/nextup/compare/f971afe...e1fcee1",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-70-e1fcee1/nextup-native-ios-70-e1fcee1.ipa",
-          "size": 16573349,
           "minOSVersion": "26.0"
         }
       ],
