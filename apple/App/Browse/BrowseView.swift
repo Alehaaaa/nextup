@@ -80,7 +80,9 @@ struct BrowseView: View {
         .navigationSubtitle(filterSummary)
         .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { filterMenu }
+            if showsTypeMenu { ToolbarItem(placement: .primaryAction) { typeMenu } }
+            ToolbarItem(placement: .primaryAction) { sortMenu }
+            if hasFilterMenu { ToolbarItem(placement: .primaryAction) { filterMenu } }
         }
         .task(id: ReloadKey(discover: discover, addonGenre: addonGenre, accounts: model.accountsRevision)) { await reload() }
         .task(id: discover?.kind) { await loadGenres() }
@@ -115,9 +117,13 @@ struct BrowseView: View {
 
     // MARK: Filters
 
+    /// Genre, language or runtime changed from the page's start (Type and Sort have their own buttons).
     private var isFiltered: Bool {
-        if let discover, let initial = source.initialDiscoverFilter { return discover != initial }
-        return kindFilter != .all || sort != .standard || (addonGenre != nil && addonCatalog?.catalog.requiredGenre == nil)
+        if let discover, let initial = source.initialDiscoverFilter {
+            return discover.genreID != initial.genreID || discover.language != initial.language
+                || discover.shortRuntime != initial.shortRuntime
+        }
+        return addonGenre != nil && addonCatalog?.catalog.requiredGenre == nil
     }
 
     private var filterSummary: String {
@@ -149,70 +155,70 @@ struct BrowseView: View {
         return (addon: found.0, catalog: found.1)
     }
 
-    private var filterMenu: some View {
-        Menu {
-            if discover != nil {
-                discoverPickers
-            } else {
-                if source.mixesKinds {
-                    Picker("Type", selection: $kindFilter) {
-                        ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                }
-                if let catalog = addonCatalog?.catalog, !catalog.genreOptions.isEmpty {
-                    Picker("Genre", selection: Binding(get: { addonGenre ?? catalog.requiredGenre }, set: { addonGenre = $0 })) {
-                        if catalog.requiredGenre == nil { Text("All Genres").tag(String?.none) }
-                        ForEach(catalog.genreOptions, id: \.self) { Text($0).tag(String?.some($0)) }
-                    }
-                    .pickerStyle(.menu)
-                }
-                Picker("Sort", selection: $sort) {
-                    ForEach(TitleSort.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.menu)
-            }
-        } label: {
-            Label("Filter", systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+    private var isNetwork: Bool {
+        if case .company(let company, _) = source { return company.role == "network" }
+        return false
+    }
+
+    private var showsTypeMenu: Bool { discover != nil ? !isNetwork : source.mixesKinds }
+
+    @ViewBuilder
+    private var typeMenu: some View {
+        if discover != nil {
+            ToolbarPickerMenu(title: "Type", systemImage: "rectangle.stack", options: [MediaKind.movie, .series],
+                              selection: Binding(get: { discover?.kind ?? .movie }, set: { kind in
+                                  discover?.kind = kind
+                                  if !isGenrePage { discover?.genreID = nil }
+                              }),
+                              isActive: discover?.kind != source.initialDiscoverFilter?.kind) { $0 == .movie ? "Movies" : "Shows" }
+        } else {
+            TypeMenu(selection: $kindFilter)
         }
-        .menuActionDismissBehavior(.disabled)
     }
 
     @ViewBuilder
-    private var discoverPickers: some View {
-        let isNetwork: Bool = {
-            if case .company(let company, _) = source { return company.role == "network" }
-            return false
-        }()
-        if !isNetwork {
-            Picker("Type", selection: Binding(get: { discover?.kind ?? .movie }, set: { kind in
-                discover?.kind = kind
-                if !isGenrePage { discover?.genreID = nil }
-            })) {
-                Text("Movies").tag(MediaKind.movie)
-                Text("Shows").tag(MediaKind.series)
-            }
-            .pickerStyle(.menu)
+    private var sortMenu: some View {
+        if discover != nil {
+            ToolbarPickerMenu(title: "Sort", systemImage: "arrow.up.arrow.down.circle", options: DiscoverSort.allCases,
+                              selection: Binding(get: { discover?.sort ?? .popularity }, set: { discover?.sort = $0 }),
+                              isActive: discover?.sort != source.initialDiscoverFilter?.sort) { $0.title }
+        } else {
+            SortMenu(selection: $sort)
         }
-        if !isGenrePage {
-            Picker("Genre", selection: Binding(get: { discover?.genreID }, set: { discover?.genreID = $0 })) {
-                Text("All Genres").tag(Int?.none)
-                ForEach(tmdbGenres) { Text($0.name).tag(Int?.some($0.id)) }
-            }
-            .pickerStyle(.menu)
-        }
-        Picker("Sort", selection: Binding(get: { discover?.sort ?? .popularity }, set: { discover?.sort = $0 })) {
-            ForEach(DiscoverSort.allCases) { Text($0.title).tag($0) }
-        }
-        .pickerStyle(.menu)
-        if source == .tmdbDiscover {
-            Picker("Language", selection: Binding(get: { discover?.language }, set: { discover?.language = $0 })) {
-                Text("All Languages").tag(String?.none)
-                ForEach(Self.languages, id: \.self) { Text(Self.languageName($0)).tag(String?.some($0)) }
-            }
-            .pickerStyle(.menu)
-            if discover?.kind == .movie {
-                Toggle("Under Two Hours", isOn: Binding(get: { discover?.shortRuntime ?? false }, set: { discover?.shortRuntime = $0 }))
+    }
+
+    /// Genre, and on TMDB's own Discover page language and runtime.
+    private var hasFilterMenu: Bool {
+        if discover != nil { return !isGenrePage || source == .tmdbDiscover }
+        return !(addonCatalog?.catalog.genreOptions.isEmpty ?? true)
+    }
+
+    private var filterMenu: some View {
+        FilterMenu(isActive: isFiltered) {
+            if discover != nil {
+                if !isGenrePage {
+                    Picker("Genre", selection: Binding(get: { discover?.genreID }, set: { discover?.genreID = $0 })) {
+                        Text("All Genres").tag(Int?.none)
+                        ForEach(tmdbGenres) { Text($0.name).tag(Int?.some($0.id)) }
+                    }
+                    .pickerStyle(.menu)
+                }
+                if source == .tmdbDiscover {
+                    Picker("Language", selection: Binding(get: { discover?.language }, set: { discover?.language = $0 })) {
+                        Text("All Languages").tag(String?.none)
+                        ForEach(Self.languages, id: \.self) { Text(Self.languageName($0)).tag(String?.some($0)) }
+                    }
+                    .pickerStyle(.menu)
+                    if discover?.kind == .movie {
+                        Toggle("Under Two Hours", isOn: Binding(get: { discover?.shortRuntime ?? false }, set: { discover?.shortRuntime = $0 }))
+                    }
+                }
+            } else if let catalog = addonCatalog?.catalog {
+                Picker("Genre", selection: Binding(get: { addonGenre ?? catalog.requiredGenre }, set: { addonGenre = $0 })) {
+                    if catalog.requiredGenre == nil { Text("All Genres").tag(String?.none) }
+                    ForEach(catalog.genreOptions, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+                .pickerStyle(.menu)
             }
         }
     }

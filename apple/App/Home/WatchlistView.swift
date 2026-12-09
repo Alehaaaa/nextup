@@ -1,9 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import NextupKit
 
 /// The whole watchlist, opened from its Home row: a poster grid with Type, Service and Sort
-/// filters in one toolbar menu, and an Edit list to drag this device's titles into your own
-/// order ("My Order") or remove them.
+/// buttons, and an Edit mode where the same grid's posters are dragged into your own order
+/// ("My Order") or removed.
 struct WatchlistView: View {
     @Environment(AppModel.self) private var model
     /// Also shows Trakt's watchlist, Simkl's Plan to Watch and MDBList's watchlist (One Watchlist Row).
@@ -15,6 +16,9 @@ struct WatchlistView: View {
     @State private var tracked: [Service: [MediaItem]] = [:]
     @State private var isLoading = false
     @State private var editing = false
+    /// This device's watchlist while editing; saved on Done, so a drag doesn't sync every step.
+    @State private var order: [MediaItem] = []
+    @State private var dragging: MediaItem?
 
     /// Where a watchlist title comes from.
     enum Service: String, CaseIterable, Identifiable {
@@ -57,28 +61,39 @@ struct WatchlistView: View {
     }
 
     var body: some View {
-        Group {
-            if editing { editList } else { grid }
-        }
+        grid
         .navigationTitle("Watchlist")
-        .navigationSubtitle(editing ? "My Order" : subtitle)
+        .navigationSubtitle(editing ? "Drag to reorder" : subtitle)
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(editing ? "Done" : "Edit") {
                     withAnimation {
-                        // The order being set is the one the grid shows afterwards.
-                        if !editing { sort = .standard }
+                        if editing {
+                            commitOrder()
+                        } else {
+                            // The order being set is the one the grid shows afterwards.
+                            sort = .standard
+                            order = model.watchlist
+                        }
                         editing.toggle()
                     }
                 }
                 .disabled(!editing && model.watchlist.isEmpty)
             }
             if !editing {
-                ToolbarItem(placement: .primaryAction) { filterMenu }
+                ToolbarItem(placement: .primaryAction) { TypeMenu(selection: $kindFilter) }
+                ToolbarItem(placement: .primaryAction) { SortMenu(selection: $sort, standardTitle: "My Order") }
+                if !services.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        ToolbarPickerMenu(title: "Service", systemImage: "line.3.horizontal.decrease.circle", options: services,
+                                          selection: $service, isActive: service != .all) { $0.title }
+                    }
+                }
             }
         }
         .task(id: model.accountsRevision) { await loadTrackers() }
+        .onDisappear { if editing { commitOrder(); editing = false } }
         .onChange(of: services) { _, available in
             if !available.isEmpty, !available.contains(service) { service = .all }
         }
@@ -87,7 +102,7 @@ struct WatchlistView: View {
     // MARK: Grid
 
     private var grid: some View {
-        let shown = displayed
+        let shown = editing ? order : displayed
         return ScrollView {
             if shown.isEmpty && !isLoading {
                 ContentUnavailableView("Nothing Here", systemImage: "bookmark", description: Text(emptyMessage))
@@ -96,23 +111,7 @@ struct WatchlistView: View {
             }
             LazyVGrid(columns: Theme.posterGrid, alignment: .leading, spacing: 22) {
                 ForEach(shown) { item in
-                    NavigationLink(value: item) {
-                        PosterCard(item: item, caption: Format.yearAndRating(item), showsTitle: !model.preferences.hideCardTitles)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        TitleContextMenu(item: item)
-                        if sort == .standard, let index = model.watchlist.firstIndex(where: { $0.id == item.id }) {
-                            Section {
-                                if index > 0 {
-                                    Button { move(item, toTop: true) } label: { Label("Move to Top", systemImage: "arrow.up.to.line") }
-                                }
-                                if index < model.watchlist.count - 1 {
-                                    Button { move(item, toTop: false) } label: { Label("Move to Bottom", systemImage: "arrow.down.to.line") }
-                                }
-                            }
-                        }
-                    }
+                    if editing { editableCard(item) } else { card(item) }
                 }
             }
             .padding(.horizontal, Theme.gutter)
@@ -120,6 +119,26 @@ struct WatchlistView: View {
         }
         .overlay { if isLoading && shown.isEmpty { ProgressView().controlSize(.large) } }
         .refreshable { await loadTrackers() }
+    }
+
+    private func card(_ item: MediaItem) -> some View {
+        NavigationLink(value: item) {
+            PosterCard(item: item, caption: Format.yearAndRating(item), showsTitle: !model.preferences.hideCardTitles)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            TitleContextMenu(item: item)
+            if sort == .standard, let index = model.watchlist.firstIndex(where: { $0.id == item.id }) {
+                Section {
+                    if index > 0 {
+                        Button { move(item, toTop: true) } label: { Label("Move to Top", systemImage: "arrow.up.to.line") }
+                    }
+                    if index < model.watchlist.count - 1 {
+                        Button { move(item, toTop: false) } label: { Label("Move to Bottom", systemImage: "arrow.down.to.line") }
+                    }
+                }
+            }
+        }
     }
 
     private var emptyMessage: String {
@@ -142,49 +161,37 @@ struct WatchlistView: View {
 
     // MARK: Edit
 
-    /// This device's watchlist as a plain list: drag to reorder, swipe or delete to remove.
-    /// Trackers' lists keep their own order, so they aren't shown here.
-    private var editList: some View {
-        List {
-            Section {
-                ForEach(model.watchlist) { item in
-                    HStack(spacing: 12) {
-                        ArtworkImage(url: item.posterURL)
-                            .frame(width: 40, height: 60)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title).lineLimit(1)
-                            Text([item.kind == .movie ? "Movie" : "Show", item.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                        #if os(macOS)
-                        Button(role: .destructive) {
-                            model.watchlist.removeAll { $0.id == item.id }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Remove from Watchlist")
-                        #endif
-                    }
+    /// The same poster, with a remove button, that drags to a new place. Trackers' titles keep
+    /// their own order, so only this device's watchlist is shown while editing.
+    private func editableCard(_ item: MediaItem) -> some View {
+        PosterCard(item: item, caption: Format.yearAndRating(item), showsTitle: !model.preferences.hideCardTitles)
+            .overlay(alignment: .topLeading) {
+                Button {
+                    withAnimation { order.removeAll { $0.id == item.id } }
+                } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.title2)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .red)
                 }
-                .onMove { model.watchlist.move(fromOffsets: $0, toOffset: $1) }
-                .onDelete { model.watchlist.remove(atOffsets: $0) }
-            } footer: {
-                Text(includesTrackers
-                     ? "Drag titles to set your order. Titles from Trakt, Simkl and MDBList follow in their own order."
-                     : "Drag titles to set your order.")
+                .buttonStyle(.plain)
+                .offset(x: -8, y: -8)
+                .accessibilityLabel("Remove \(item.title)")
             }
-        }
-        #if os(iOS)
-        .environment(\.editMode, .constant(.active))
-        #endif
+            .opacity(dragging?.id == item.id ? 0.5 : 1)
+            .onDrag {
+                dragging = item
+                return NSItemProvider(object: item.id as NSString)
+            }
+            .onDrop(of: [UTType.text], delegate: ReorderDrop(target: item, order: $order, dragging: $dragging))
+    }
+
+    private func commitOrder() {
+        dragging = nil
+        if order.map(\.id) != model.watchlist.map(\.id) { model.watchlist = order }
     }
 
     // MARK: Filters
-
-    private var isFiltered: Bool { kindFilter != .all || sort != .standard || service != .all }
 
     private var subtitle: String {
         let count = displayed.count
@@ -193,30 +200,6 @@ struct WatchlistView: View {
         if kindFilter != .all { parts.append(kindFilter.title) }
         if sort != .standard { parts.append(sort.title) }
         return parts.joined(separator: " · ")
-    }
-
-    private var filterMenu: some View {
-        Menu {
-            Picker("Type", selection: $kindFilter) {
-                ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-            if !services.isEmpty {
-                Picker("Service", selection: $service) {
-                    ForEach(services) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.menu)
-            }
-            Picker("Sort", selection: $sort) {
-                ForEach(TitleSort.allCases) { option in
-                    Text(option == .standard ? "My Order" : option.title).tag(option)
-                }
-            }
-            .pickerStyle(.menu)
-        } label: {
-            Label("Filter", systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-        }
-        .menuActionDismissBehavior(.disabled)
     }
 
     // MARK: Loading
@@ -228,5 +211,26 @@ struct WatchlistView: View {
         let lists = await model.trackerWatchlistsByService()
         tracked = [.trakt: lists.trakt, .simkl: lists.simkl, .mdblist: lists.mdblist]
         isLoading = false
+    }
+}
+
+/// Moves the dragged poster into the place of the one it's over, so the grid reflows live.
+private struct ReorderDrop: DropDelegate {
+    let target: MediaItem
+    @Binding var order: [MediaItem]
+    @Binding var dragging: MediaItem?
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging.id != target.id,
+              let from = order.firstIndex(where: { $0.id == dragging.id }),
+              let to = order.firstIndex(where: { $0.id == target.id }) else { return }
+        withAnimation { order.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
     }
 }

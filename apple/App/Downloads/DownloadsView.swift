@@ -39,7 +39,8 @@ struct DownloadsView: View {
         .rootTitle()
         .navigationSubtitle(subtitle(groups.count))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { filterMenu }
+            ToolbarItem(placement: .primaryAction) { TypeMenu(selection: $kindFilter) }
+            ToolbarItem(placement: .primaryAction) { statusMenu }
             if !model.configuredDebrid.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     NavigationLink { CloudView() } label: {
@@ -74,21 +75,9 @@ struct DownloadsView: View {
         return "\(used) used · \(free) available"
     }
 
-    private var filterMenu: some View {
-        Menu {
-            Picker("Type", selection: $kindFilter) {
-                ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-            Picker("Status", selection: $status) {
-                ForEach(DownloadStatusFilter.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-        } label: {
-            Label("Filter", systemImage: kindFilter != .all || status != .all
-                  ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-        }
-        .menuActionDismissBehavior(.disabled)
+    private var statusMenu: some View {
+        ToolbarPickerMenu(title: "Status", systemImage: "line.3.horizontal.decrease.circle", options: DownloadStatusFilter.allCases,
+                          selection: $status, isActive: status != .all) { $0.title }
     }
 
     /// Opens the same detail page as Home (cached, so it works offline); Play and the rest are in

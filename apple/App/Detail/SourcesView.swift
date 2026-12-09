@@ -44,6 +44,7 @@ struct SourcesView: View {
                 .inlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                    ToolbarItem(placement: .primaryAction) { sortMenu }
                     ToolbarItem(placement: .primaryAction) { filterMenu }
                 }
         }
@@ -72,12 +73,14 @@ struct SourcesView: View {
         return target.intent == .download ? "Download \(base)" : base
     }
 
-    /// Sort, quality, addon and cached filters in one system menu.
+    private var sortMenu: some View {
+        ToolbarPickerMenu(title: "Sort", systemImage: "arrow.up.arrow.down.circle", options: SourceSort.allCases,
+                          selection: $sort, isActive: sort != model.preferences.sourceSort) { $0.title }
+    }
+
+    /// Quality, addon and cached filters in one system menu.
     private var filterMenu: some View {
         Menu {
-            Picker("Sort", selection: $sort) {
-                ForEach(SourceSort.allCases) { Text($0.title).tag($0) }
-            }
             Picker("Quality", selection: $qualityFilter) {
                 Text("Any Quality").tag(StreamQuality?.none)
                 ForEach(qualities, id: \.self) { Text($0.label).tag(StreamQuality?.some($0)) }
@@ -98,7 +101,7 @@ struct SourcesView: View {
                 }
             }
         } label: {
-            Label("Sort and Filter", systemImage: isFiltering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            Label("Filter", systemImage: isFiltering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
     }
 
