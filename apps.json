@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/aefb8992fc3f59b097f96f94529be9a19cd8515f/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/a9b056b5bca9235ac0b9f29eb269a4c08b529e52/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/aefb8992fc3f59b097f96f94529be9a19cd8515f/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/a9b056b5bca9235ac0b9f29eb269a4c08b529e52/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.78",
+          "buildVersion": "202612090957",
+          "date": "2026-12-09T10:03:21Z",
+          "localizedDescription": "What's new:\n• Clips: resolve YouTube like the Flutter app; pin quick access shortcuts on Home (a9b056b5)\n\nBuild 202612090957 from swift@a9b056b\nhttps://github.com/Alehaaaa/nextup/compare/aefb899...a9b056b",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-78-a9b056b/nextup-native-ios-78-a9b056b.ipa",
+          "size": 16899965,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.76",
           "buildVersion": "202612030916",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Home: taller spotlight so the artwork clears the status bar and toolbar (80eca45d)\n• Title page: Cast & Crew grouped (director, starring, cast) with headings and rules; director, stars and TMDB score gone from About (cbae4252)\n• Title page: tagline under the title instead of under About (536c82ae)\n• Landscape: hero pages and the title artwork reach both screen edges; hero text kept clear of the notch (2b81c85b)\n• Home: One Watchlist Row merges this device's, Trakt's, Simkl's and MDBList's watchlists, movies and shows together (4644e3c9)\n• Home: One Continue Watching Row folds Trakt's paused items in; rows draw their cached titles on the first frame so they don't blink out and shift when scrolled back (6374d50f)\n• YouTube through YouTubeKit: HD video and AAC audio joined for Apple's player, muxed stream as backup, YouTube's embedded player last; trailers, Clips and the YouTube feed use it (74017cc1)\n• Settings split into Debrid, Trackers and Metadata; OMDb and MDBList ratings with order and on/off; source filters (quality range, codec, HDR, size) in Settings and the sources sheet; Play can pick the best source; shared response cache with Clear Cache (22658aca)\n\nBuild 202612022000 from swift@80eca45\nhttps://github.com/Alehaaaa/nextup/compare/6233e7d...80eca45",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-66-80eca45/nextup-native-ios-66-80eca45.ipa",
           "size": 16586325,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.64",
-          "buildVersion": "202612021927",
-          "date": "2026-12-02T19:35:09Z",
-          "localizedDescription": "What's new:\n• Player: recover when VideoToolbox loses its session (fresh hardware decoder, then software for the rest of the file) (6233e7d6)\n\nBuild 202612021927 from swift@6233e7d\nhttps://github.com/Alehaaaa/nextup/compare/4137123...6233e7d",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-64-6233e7d/nextup-native-ios-64-6233e7d.ipa",
-          "size": 16240233,
           "minOSVersion": "26.0"
         }
       ],
