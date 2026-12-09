@@ -1,9 +1,107 @@
 import SwiftUI
 import NextupKit
 
-/// One page of groups: the services Nextup talks to (split by what they do), then how the app
-/// behaves, then storage. Each row opens its own small page. The same view on iPhone, iPad and Mac.
+/// A short page of rows, each opening its own small page: every outside service sits behind
+/// Connections, then how the app behaves, then content and storage. The same view on iPhone, iPad and Mac.
 struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(SyncController.self) private var sync
+
+    var body: some View {
+        let _ = model.accountsRevision
+        Form {
+            Section {
+                NavigationLink {
+                    ConnectionsSettingsView()
+                } label: {
+                    LabeledContent("Connections", value: connectionsSummary)
+                }
+            } footer: {
+                Text("Debrid, trackers, metadata and sync.")
+            }
+
+            Section {
+                NavigationLink {
+                    PlaybackSettingsView()
+                } label: {
+                    Text("Playback")
+                }
+                NavigationLink {
+                    SourceSettingsView()
+                } label: {
+                    LabeledContent("Sources & Filters", value: sourcesSummary)
+                }
+                NavigationLink {
+                    DownloadSettingsView()
+                } label: {
+                    LabeledContent("Downloads", value: model.preferences.seriesDownload.title)
+                }
+                NavigationLink {
+                    HomeSettingsView()
+                } label: {
+                    Text("Home")
+                }
+                NavigationLink {
+                    RatingsSettingsView()
+                } label: {
+                    LabeledContent("Ratings", value: ratingsSummary)
+                }
+            } header: {
+                Text("App")
+            }
+
+            Section {
+                NavigationLink {
+                    Form { AddonsSection() }.formStyle(.grouped).navigationTitle("Addons")
+                } label: {
+                    LabeledContent("Addons", value: "\(model.addons.filter(\.enabled).count) on")
+                }
+                NavigationLink {
+                    ProvidersSettingsView()
+                } label: {
+                    let _ = model.providersRevision
+                    LabeledContent("Providers", value: "\(model.providers.enabledEngines.count) on")
+                }
+            } header: {
+                Text("Content")
+            }
+
+            CacheSection()
+            AboutSection()
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Settings")
+    }
+
+    private var connectionsSummary: String {
+        let connected = [
+            !model.configuredDebrid.isEmpty,
+            model.trakt.isSignedIn,
+            model.simkl.isSignedIn,
+            model.mdblist.isConfigured,
+            model.hasTMDB,
+            model.omdb.isConfigured,
+            sync.isConnected,
+        ].filter { $0 }.count
+        return connected == 0 ? "None" : "\(connected) connected"
+    }
+
+    private var ratingsSummary: String {
+        guard model.hasRatingProvider else { return "TMDB only" }
+        let shown = model.preferences.ratingOrderFull.filter { !model.preferences.hiddenRatings.contains($0) }
+        return "\(shown.count) shown"
+    }
+
+    private var sourcesSummary: String {
+        let count = model.preferences.activeSourceFilterCount
+        return count == 0 ? model.preferences.sourceSort.title : (count == 1 ? "1 filter" : "\(count) filters")
+    }
+}
+
+// MARK: Connections
+
+/// Every service Nextup signs in to, split by what it does. Each row opens that service's page.
+private struct ConnectionsSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(SyncController.self) private var sync
 
@@ -64,11 +162,6 @@ struct SettingsView: View {
                 } label: {
                     LabeledContent("OMDb", value: model.omdb.isConfigured ? "Connected" : "Not set")
                 }
-                NavigationLink {
-                    RatingsSettingsView()
-                } label: {
-                    LabeledContent("Ratings", value: ratingsSummary)
-                }
             } header: {
                 Text("Metadata")
             } footer: {
@@ -77,66 +170,16 @@ struct SettingsView: View {
 
             Section {
                 NavigationLink {
-                    PlaybackSettingsView()
-                } label: {
-                    Text("Playback")
-                }
-                NavigationLink {
-                    SourceSettingsView()
-                } label: {
-                    LabeledContent("Sources & Filters", value: sourcesSummary)
-                }
-                NavigationLink {
-                    DownloadSettingsView()
-                } label: {
-                    LabeledContent("Downloads", value: model.preferences.seriesDownload.title)
-                }
-                NavigationLink {
-                    HomeSettingsView()
-                } label: {
-                    Text("Home")
-                }
-            } header: {
-                Text("App")
-            }
-
-            Section {
-                NavigationLink {
-                    Form { AddonsSection() }.formStyle(.grouped).navigationTitle("Addons")
-                } label: {
-                    LabeledContent("Addons", value: "\(model.addons.filter(\.enabled).count) on")
-                }
-                NavigationLink {
-                    ProvidersSettingsView()
-                } label: {
-                    let _ = model.providersRevision
-                    LabeledContent("Providers", value: "\(model.providers.enabledEngines.count) on")
-                }
-                NavigationLink {
                     SyncSettingsView()
                 } label: {
                     LabeledContent("Sync", value: sync.isConnected ? sync.account.preset.displayName : "Off")
                 }
-            } header: {
-                Text("Content")
+            } footer: {
+                Text("Keeps addons, accounts and what you watch the same on all your Apple devices.")
             }
-
-            CacheSection()
-            AboutSection()
         }
         .formStyle(.grouped)
-        .navigationTitle("Settings")
-    }
-
-    private var ratingsSummary: String {
-        guard model.hasRatingProvider else { return "TMDB only" }
-        let shown = model.preferences.ratingOrderFull.filter { !model.preferences.hiddenRatings.contains($0) }
-        return "\(shown.count) shown"
-    }
-
-    private var sourcesSummary: String {
-        let count = model.preferences.activeSourceFilterCount
-        return count == 0 ? model.preferences.sourceSort.title : (count == 1 ? "1 filter" : "\(count) filters")
+        .navigationTitle("Connections")
     }
 }
 
@@ -605,16 +648,16 @@ private struct AddonsSection: View {
 
 private struct AboutSection: View {
     var body: some View {
-        Section("About") {
+        Section {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
-            Link("Nextup on GitHub", destination: URL(string: "https://github.com/Alehaaaa/nextup")!)
+            Link("Source Code", destination: URL(string: "https://github.com/Alehaaaa/nextup")!)
             if let log = Log.currentFile {
-                ShareLink(item: log) { Label("Share This Run's Log", systemImage: "doc.text") }
+                ShareLink("Share Log", item: log)
             }
-            Text("Logs are also in the Files app: On My iPhone → Nextup → Logs.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Text("Nextup is an unofficial fork of Debrify. It is not affiliated with or endorsed by the Debrify project.")
-                .font(.footnote).foregroundStyle(.secondary)
+        } header: {
+            Text("About")
+        } footer: {
+            Text("An unofficial fork of Debrify, not affiliated with the Debrify project.")
         }
     }
 }
