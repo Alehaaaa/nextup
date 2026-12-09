@@ -24,6 +24,7 @@ struct TitleDetailView: View {
     @State private var trailerMessage: String?
     @State private var ratings: [Rating] = []
     @State private var findingSource = false
+    @State private var confirmingDeleteDownload = false
     /// Episode details for downloaded episodes in other seasons, by "S1E2".
     @State private var downloadedEpisodeInfo: [String: Episode] = [:]
 
@@ -264,8 +265,16 @@ struct TitleDetailView: View {
         if item.kind == .movie {
             switch movieDownload?.state {
             case .finished?:
-                actionButton("Downloaded", symbol: "checkmark.circle.fill") {}
-                    .disabled(true)
+                // Tap to remove the file, after confirming.
+                actionButton("Downloaded", symbol: "checkmark.circle.fill") { confirmingDeleteDownload = true }
+                    .confirmationDialog("Delete the downloaded copy of \(item.title)?", isPresented: $confirmingDeleteDownload,
+                                        titleVisibility: .visible) {
+                        Button("Delete Download", role: .destructive) { model.downloads.delete(item.id) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(Format.bytes(movieDownload?.totalBytes).map { "This frees \($0). You can download it again later." }
+                             ?? "You can download it again later.")
+                    }
             case nil:
                 actionButton("Download", symbol: "arrow.down.circle") { download(SourceTarget(item: item, intent: .download)) }
             case let state?:
