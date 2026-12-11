@@ -19,8 +19,8 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "Runner image (macos-26 is Apple silicon; macos-15-intel helps when GitHub is short of arm64 Macs)"
-        default: macos-26
+        description: "Runner image (Intel by default: GitHub rarely has arm64 Macs free; macos-26 is Apple silicon)"
+        default: macos-15-intel
 
 permissions:
   contents: write
@@ -35,7 +35,7 @@ env:
 jobs:
   ios:
     if: github.ref_name == 'swift'
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 45
     steps:
     - name: Checkout code
