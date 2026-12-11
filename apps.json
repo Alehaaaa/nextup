@@ -3,7 +3,7 @@
   "identifier": "io.github.alehaaaa.nextup.native.commits",
   "subtitle": "The native SwiftUI Nextup for iPhone and iPad, built from every commit.",
   "description": "Nextup is an independent, unofficial fork of Debrify with a Reels feed, Continue Watching synced across Trakt, Simkl and MDBList, offline-first downloads and a reworked glass interface.\n\nEvery commit to swift in Alehaaaa/nextup is built automatically and published here with a changelog of what changed since the previous build, so updates show up right in SideStore or AltStore. The source keeps the last few builds, so you can always roll back.\n\nNot affiliated with or endorsed by the official Debrify project.",
-  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/35263ac577173d99945ee617f14b09aff7830f0c/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+  "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/641b612b1e0a9654fa2584f7659c5d6a73cd4bcd/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
   "website": "https://github.com/Alehaaaa/nextup",
   "tintColor": "#7C4DFF",
   "featuredApps": [
@@ -16,11 +16,20 @@
       "developerName": "Alehaaaa",
       "subtitle": "Native beta of Nextup for iPhone and iPad.",
       "localizedDescription": "A native SwiftUI rebuild of Nextup, shared with the Mac app. It is in early development and does not yet have every feature of the main app.\n\n• TMDB home rows, search and title pages\n• Stremio addons for catalogs and streams\n• Real-Debrid and TorBox playback\n• Trakt sign-in, scrobbling, paused items and watchlist\n• Continue Watching on this device\n\nNextup doesn't host or provide any content; you connect the services you already use.\n\nThese are untested builds of every commit, made by GitHub Actions. SideStore or AltStore re-signs them with your own certificate on install. Nextup is an independent fork of Debrify and isn't affiliated with the official project.",
-      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/35263ac577173d99945ee617f14b09aff7830f0c/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/Alehaaaa/nextup/641b612b1e0a9654fa2584f7659c5d6a73cd4bcd/apple/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-ios-1024.png",
       "tintColor": "#7C4DFF",
       "category": "entertainment",
       "screenshots": {},
       "versions": [
+        {
+          "version": "0.1.119",
+          "buildVersion": "202612111628",
+          "date": "2026-12-11T16:36:44Z",
+          "localizedDescription": "What's new:\n• CI: build and release on Intel Macs by default (641b612b)\n• Downloads: stay in step with the Downloads folder (55e6d809)\n\nBuild 202612111628 from swift@641b612\nhttps://github.com/Alehaaaa/nextup/compare/35263ac...641b612",
+          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-119-641b612/nextup-native-ios-119-641b612.ipa",
+          "size": 17789819,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.117",
           "buildVersion": "202612091342",
@@ -100,15 +109,6 @@
           "localizedDescription": "What's new:\n• Clips: fix page alignment, show logo and ratings, no interviews (568317f4)\n\nBuild 202612091031 from swift@568317f\nhttps://github.com/Alehaaaa/nextup/compare/a9b056b...568317f",
           "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-80-568317f/nextup-native-ios-80-568317f.ipa",
           "size": 16912323,
-          "minOSVersion": "26.0"
-        },
-        {
-          "version": "0.1.78",
-          "buildVersion": "202612090957",
-          "date": "2026-12-09T10:03:21Z",
-          "localizedDescription": "What's new:\n• Clips: resolve YouTube like the Flutter app; pin quick access shortcuts on Home (a9b056b5)\n\nBuild 202612090957 from swift@a9b056b\nhttps://github.com/Alehaaaa/nextup/compare/aefb899...a9b056b",
-          "downloadURL": "https://github.com/Alehaaaa/nextup/releases/download/native-build-78-a9b056b/nextup-native-ios-78-a9b056b.ipa",
-          "size": 16899965,
           "minOSVersion": "26.0"
         }
       ],
