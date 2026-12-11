@@ -237,11 +237,6 @@ struct CloudItemView: View {
         let folder = ReleaseName(item.name)
         if release.season == nil { release.season = folder.season }
         if release.year == nil { release.year = folder.year }
-        let kind: MediaKind = release.episode != nil ? .series : .movie
-        let fallback = MediaItem(kind: kind, title: release.title, year: release.year)
-        guard model.hasTMDB, let results = try? await model.tmdb.search(release.title) else { return (fallback, release) }
-        let sameKind = results.filter { $0.kind == kind }
-        let best = sameKind.first { release.year == nil || $0.year == release.year } ?? sameKind.first
-        return (best ?? fallback, release)
+        return (await model.matchRelease(release), release)
     }
 }

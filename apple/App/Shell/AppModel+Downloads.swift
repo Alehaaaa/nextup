@@ -84,3 +84,61 @@ extension AppModel {
         return started
     }
 }
+
+// MARK: Downloads folder
+
+extension AppModel {
+    /// Keeps Downloads in step with the folder: video files added by hand are matched to their
+    /// title and listed, and downloads whose file was deleted by hand disappear. Runs at launch,
+    /// when the app comes back, when Downloads opens and whenever the folder changes.
+    func syncDownloadsFolder() async {
+        guard !folderSyncRunning else {
+            folderSyncAgain = true
+            return
+        }
+        folderSyncRunning = true
+        defer { folderSyncRunning = false }
+        repeat {
+            folderSyncAgain = false
+            for file in downloads.untrackedFiles() {
+                let release = ReleaseName(file.lastPathComponent)
+                let item = await matchRelease(release)
+                // The file may have been moved away while the title was looked up.
+                guard FileManager.default.fileExists(atPath: file.path) else { continue }
+                let episode = release.episode
+                downloads.adopt(file: file, item: item, season: episode == nil ? nil : (release.season ?? 1), episode: episode)
+                Log.info("Downloads folder: added \(file.lastPathComponent) as \(item.title)", "downloads")
+            }
+            let dropped = downloads.refreshFromFolder()
+            if dropped > 0 { Log.info("Downloads folder: \(dropped) removed by hand", "downloads") }
+        } while folderSyncAgain
+    }
+
+    /// The title a release name ("Show.Name.S02E05.1080p.mkv") belongs to: a title the app already
+    /// knows first (offline, and keeps progress together), then TMDB, else one named after the file.
+    func matchRelease(_ release: ReleaseName) async -> MediaItem {
+        let kind: MediaKind = release.episode != nil ? .series : .movie
+        let name = Self.matchKey(release.title)
+        let known = downloads.records.map(\.item) + continueWatching().map(\.item) + watchlist + favorites
+        if let hit = known.first(where: {
+            $0.kind == kind && Self.matchKey($0.title) == name && (release.year == nil || $0.year == nil || $0.year == release.year)
+        }) {
+            return hit
+        }
+        let fallback = MediaItem(kind: kind, title: release.title, year: release.year)
+        guard tmdb.isConfigured, let results = try? await tmdb.search(release.title) else { return fallback }
+        let sameKind = results.filter { $0.kind == kind }
+        guard var best = sameKind.first(where: { release.year == nil || $0.year == release.year }) ?? sameKind.first else {
+            return fallback
+        }
+        // With its IMDb id the title keys like everywhere else (progress, addons, Trakt).
+        if best.imdbID == nil, let id = best.tmdbID, let imdb = (try? await tmdb.detail(kind: kind, tmdbID: id))?.item.imdbID {
+            best.imdbID = imdb
+        }
+        return best
+    }
+
+    private static func matchKey(_ title: String) -> String {
+        title.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+}

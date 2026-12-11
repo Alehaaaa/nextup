@@ -61,6 +61,9 @@ final class AppModel {
     @ObservationIgnored var homeRowCache: [String: HomeRowState] = [:]
     /// Shows whose auto-downloads are being topped up right now.
     @ObservationIgnored var autoDownloadsRunning: Set<String> = []
+    /// A Downloads folder scan is running; another request runs it once more afterwards.
+    @ObservationIgnored var folderSyncRunning = false
+    @ObservationIgnored var folderSyncAgain = false
     /// The finished episode each show last topped up after, so it happens once per episode.
     @ObservationIgnored var autoDownloadTriggers: [String: String] = [:]
 
@@ -84,6 +87,7 @@ final class AppModel {
         downloads.allowsCellular = preferences.downloadOverCellular
         seedBuildTimeTMDBToken()
         downloads.onStart = { [weak self] record in self?.keepForOffline(record) }
+        downloads.onFolderChange = { [weak self] in Task { await self?.syncDownloadsFolder() } }
     }
 
     enum Keys {

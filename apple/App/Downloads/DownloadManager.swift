@@ -64,6 +64,12 @@ final class DownloadManager {
     private(set) var autoRules: [String: AutoDownloadRule] = [:]
     /// Called for every new download, so the app can keep the title's page for offline use.
     @ObservationIgnored var onStart: (@MainActor (DownloadRecord) -> Void)?
+    /// Called (after a short pause) when files appear in or vanish from the Downloads folder.
+    @ObservationIgnored var onFolderChange: (@MainActor () -> Void)?
+    @ObservationIgnored private var folderWatcher: DispatchSourceFileSystemObject?
+    @ObservationIgnored private var folderChangeTask: Task<Void, Never>?
+    /// Untracked files that are copies of a download already on the device; not matched again.
+    @ObservationIgnored private(set) var duplicateFiles: Set<String> = []
 
     init(defaults: DefaultsStore) {
         self.defaults = defaults
@@ -76,6 +82,99 @@ final class DownloadManager {
         delegate.manager = self
         session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
         reconcile()
+        watchFolder()
+    }
+
+    // MARK: Folder sync
+
+    /// Video files in the Downloads folder that no download knows: copied in with the Files app
+    /// (or Finder), or renamed there.
+    func untrackedFiles() -> [URL] {
+        let known = Set(records.map(\.filename))
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: [.fileSizeKey],
+                                                                 options: [.skipsHiddenFiles])) ?? []
+        return files.filter {
+            let name = $0.lastPathComponent
+            return FilePicker.isVideo(name) && !known.contains(name) && !duplicateFiles.contains(name)
+        }
+    }
+
+    /// Adds a file found in the folder as a finished download. A file whose download is already
+    /// tracked takes over that download when its own file is gone (it was renamed).
+    func adopt(file: URL, item: MediaItem, season: Int?, episode: Int?, episodeTitle: String? = nil) {
+        let name = file.lastPathComponent
+        let values = try? file.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
+        let size = Int64(values?.fileSize ?? 0)
+        var record = DownloadRecord(item: item, season: season, episode: episode, episodeTitle: episodeTitle,
+                                    remoteURL: file, filename: name)
+        record.state = .finished
+        record.receivedBytes = size
+        record.totalBytes = size
+        record.addedAt = values?.creationDate ?? Date()
+        if let index = records.firstIndex(where: { $0.id == record.id }) {
+            let existing = records[index]
+            let existingFile = Self.folder.appendingPathComponent(existing.filename)
+            guard existing.state == .finished, !FileManager.default.fileExists(atPath: existingFile.path) else {
+                duplicateFiles.insert(name)
+                return
+            }
+            records[index].filename = name
+            records[index].totalBytes = size
+            records[index].receivedBytes = size
+        } else {
+            records.insert(record, at: 0)
+        }
+        save()
+    }
+
+    /// Drops finished downloads whose file was deleted by hand, and keeps sizes in step with the
+    /// files. Returns how many downloads were dropped.
+    @discardableResult
+    func refreshFromFolder() -> Int {
+        var dropped = 0
+        var changed = false
+        for record in records where record.state == .finished {
+            let url = Self.folder.appendingPathComponent(record.filename)
+            guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else {
+                resumeData[record.id] = nil
+                records.removeAll { $0.id == record.id }
+                dropped += 1
+                changed = true
+                continue
+            }
+            if Int64(size) != record.totalBytes {
+                update(record.id, persist: false) { $0.totalBytes = Int64(size); $0.receivedBytes = Int64(size) }
+                changed = true
+            }
+        }
+        let present = Set((try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path)) ?? [])
+        duplicateFiles.formIntersection(present)
+        if changed { save() }
+        return dropped
+    }
+
+    /// Watches the folder itself, so files added or removed while the app is open show up at once.
+    private func watchFolder() {
+        let descriptor = open(Self.folder.path, O_EVTONLY)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: [.write, .rename, .delete],
+                                                               queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.folderChanged() }
+        }
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        folderWatcher = source
+    }
+
+    private func folderChanged() {
+        // A copy into the folder fires many events; wait until it settles.
+        folderChangeTask?.cancel()
+        folderChangeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            self?.onFolderChange?()
+        }
     }
 
     // MARK: Queries
@@ -232,17 +331,27 @@ final class DownloadManager {
 
     // MARK: Plumbing
 
-    static var folder: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let url = base.appendingPathComponent("Downloads", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    /// Documents/Downloads: on iPhone and iPad it shows in the Files app (On My iPhone → Nextup →
+    /// Downloads), so files can be copied in or deleted there and the app follows.
+    static let folder: URL = {
+        let fm = FileManager.default
+        let url = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Downloads", isDirectory: true)
+        try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+        // Earlier versions kept downloads out of sight in Application Support: move them over once.
+        let old = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Downloads", isDirectory: true)
+        if let leftovers = try? fm.contentsOfDirectory(at: old, includingPropertiesForKeys: nil) {
+            for file in leftovers where !fm.fileExists(atPath: url.appendingPathComponent(file.lastPathComponent).path) {
+                try? fm.moveItem(at: file, to: url.appendingPathComponent(file.lastPathComponent))
+            }
+            if (try? fm.contentsOfDirectory(atPath: old.path))?.isEmpty == true { try? fm.removeItem(at: old) }
+        }
         // Re-creatable from the user's services, so keep it out of iCloud backups.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var mutable = url
         try? mutable.setResourceValues(values)
         return url
-    }
+    }()
 
     static func safeFilename(for item: MediaItem, season: Int?, episode: Int?, original: String) -> String {
         let ext = (original as NSString).pathExtension.isEmpty ? "mp4" : (original as NSString).pathExtension

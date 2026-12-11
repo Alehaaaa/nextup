@@ -29,12 +29,15 @@ struct DownloadsView: View {
                 }
                 Text(storageLine)
                     .font(.footnote)
+                    .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.vertical)
         }
+        .task { await model.syncDownloadsFolder() }
+        .refreshable { await model.syncDownloadsFolder() }
         .navigationTitle("Downloads")
         .rootTitle()
         .navigationSubtitle(subtitle(groups.count))
@@ -72,7 +75,12 @@ struct DownloadsView: View {
     private var storageLine: String {
         let used = Format.bytes(model.downloads.usedBytes) ?? "Nothing"
         guard let free = Format.bytes(DownloadManager.availableBytes) else { return "\(used) used" }
-        return "\(used) used · \(free) available"
+        #if os(iOS)
+        let place = "\nFiles app → Nextup → Downloads stays in step with this page."
+        #else
+        let place = ""
+        #endif
+        return "\(used) used · \(free) available" + place
     }
 
     private var statusMenu: some View {
@@ -82,11 +90,18 @@ struct DownloadsView: View {
 
     /// Opens the same detail page as Home (cached, so it works offline); Play and the rest are in
     /// the hold menu.
+    /// A file copied in by hand that matched no title has no page, so it plays straight away.
+    @ViewBuilder
     private func card(_ group: DownloadGroup) -> some View {
         let sweep = group.sweep
-        return NavigationLink(value: group.item) {
-            PosterCard(item: group.item, caption: group.caption,
-                       downloadFraction: sweep?.fraction, downloadStatus: sweep?.status)
+        let poster = PosterCard(item: group.item, caption: group.caption,
+                                downloadFraction: sweep?.fraction, downloadStatus: sweep?.status)
+        Group {
+            if group.item.imdbID == nil, group.item.tmdbID == nil, !group.isShow, let record = group.finished.first {
+                Button { playLocal(record) } label: { poster }
+            } else {
+                NavigationLink(value: group.item) { poster }
+            }
         }
         .buttonStyle(.plain)
         .contextMenu { menu(for: group) }
